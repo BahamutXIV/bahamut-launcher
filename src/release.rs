@@ -541,8 +541,6 @@ const CLIENT_EXTENSION_PATHS: &[&str] = &[
     "addons/packetlogger/packetlogger.lua",
     "addons/combatparser/addon.toml",
     "addons/combatparser/combatparser.lua",
-    "addons/customtimer/addon.toml",
-    "addons/customtimer/customtimer.lua",
     "addons/distance/addon.toml",
     "addons/distance/distance.lua",
     "addons/enemycast/addon.toml",
@@ -590,6 +588,17 @@ const CLIENT_EXTENSION_PATHS: &[&str] = &[
     "addons/gearsets/icons/blm.png",
 ];
 
+// Removed addons that earlier signed releases still list; an update verifies the
+// installed release's inventory, and the helper deletes these files.
+const RETIRED_CLIENT_EXTENSION_PATHS: &[&str] = &[
+    "addons/customtimer/addon.toml",
+    "addons/customtimer/customtimer.lua",
+];
+
+fn client_extension_path(path: &str) -> bool {
+    CLIENT_EXTENSION_PATHS.contains(&path) || RETIRED_CLIENT_EXTENSION_PATHS.contains(&path)
+}
+
 const MACOS_APP_CONTENTS: &str = "Bahamut Launcher.app/Contents/";
 
 fn allowed_launcher_managed_path(path: &str, target: Target) -> bool {
@@ -597,7 +606,7 @@ fn allowed_launcher_managed_path(path: &str, target: Target) -> bool {
         Target::WindowsX86_64 => {
             path.starts_with("plugins/dats/bahamut-dats-overlay/")
                 || PACKAGE_NOTICE_PATHS.contains(&path)
-                || CLIENT_EXTENSION_PATHS.contains(&path)
+                || client_extension_path(path)
                 || matches!(
                     path,
                     "bahamut-launcher.exe"
@@ -639,7 +648,7 @@ fn allowed_macos_bundle_path(path: &str) -> bool {
     };
     resource.starts_with("plugins/dats/bahamut-dats-overlay/")
         || PACKAGE_NOTICE_PATHS.contains(&resource)
-        || CLIENT_EXTENSION_PATHS.contains(&resource)
+        || client_extension_path(resource)
         || matches!(
             resource,
             "licenses/MinGW-w64-runtime-COPYING.txt" | "scripts/default.txt"
@@ -1301,7 +1310,6 @@ fn validate_archive_directory(
                 | "addons/zonename"
                 | "addons/packetlogger"
                 | "addons/combatparser"
-                | "addons/customtimer"
                 | "addons/distance"
                 | "addons/enemycast"
                 | "addons/fps"
@@ -2136,6 +2144,16 @@ mod tests {
             "addons/gearsets/icons/pld.png",
             Target::LinuxX86_64
         ));
+    }
+
+    #[test]
+    fn a_previous_release_listing_the_retired_custom_timer_still_verifies() {
+        let files = RETIRED_CLIENT_EXTENSION_PATHS
+            .iter()
+            .map(|path| file(path, b"lua", FileOwnership::Managed))
+            .collect::<Vec<_>>();
+        let metadata = launcher_metadata_with_inventory(&files, "1.2.1", Target::WindowsX86_64);
+        validate_metadata(&metadata, None).unwrap();
     }
 
     #[test]

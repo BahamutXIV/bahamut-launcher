@@ -479,38 +479,34 @@ id = combatparser
 enabled = true
 
 [addon.3]
-id = customtimer
-enabled = false
-
-[addon.4]
 id = distance
 enabled = true
 
-[addon.5]
+[addon.4]
 id = enemycast
 enabled = false
 
-[addon.6]
+[addon.5]
 id = fps
 enabled = true
 
-[addon.7]
+[addon.6]
 id = packetlogger
 enabled = true
 
-[addon.8]
+[addon.7]
 id = pos
 enabled = true
 
-[addon.9]
+[addon.8]
 id = targethp
 enabled = true
 
-[addon.10]
+[addon.9]
 id = wiki
 enabled = true
 
-[addon.11]
+[addon.10]
 id = zonename
 enabled = true
 ```
@@ -521,7 +517,7 @@ load order within each package kind; toggling a package leaves its row in
 place. IDs must be unique lowercase ASCII identifiers within that kind.
 
 The shipped defaults enable Screenshot, DiscordRPC, and every packaged addon
-except Autologin, Custom Timer, Enemy Cast, NoLock, and Targetlines. Extended
+except Autologin, Enemy Cast, NoLock, and Targetlines. Extended
 Draw Distance, Extended Camera Zoom, and XHBar start Off. New addons
 without a row start disabled. Existing selections are preserved, and rows for
 missing packages are ignored at launch.

@@ -181,47 +181,11 @@ Engaged-idle rows expire after fifteen seconds without relevant traffic.
 Live cast timing, interruption, actor reuse, transitions, and Wine behavior
 remain unverified. See [Packet evidence](#packet-evidence) for the opcode limits.
 
-### Custom Timer
-
-Custom Timer (`customtimer`) is experimental and disabled by default. Enable
-it in Extensions before the next game launch. Existing saved selections are
-preserved. `/customtimer lock` saves whether Shift-dragging is allowed.
-
-It displays one title, objective, and countdown from Bahamut-specific tagged
-incoming GenericData messages. It does not infer duty timers from chat or
-ordinary retail GenericData traffic. An open replaces the current timer;
-an objective update preserves its deadline; a close or elapsed deadline hides
-it. Disabling the addon hides its overlay but does not clear the native timer.
-The service has no zone/logout reset, so matching server close events are
-required to avoid showing a still-active timer after a transition or reload.
-Tagged delivery, duty cleanup, and transition behavior require live acceptance.
-
-The launcher accepts these application payloads, up to 192 bytes:
-
-| Bahamut tag | Parameters after the tag |
-|---|---|
-| `0x49575401` | Open: text and positive finish timestamp in Unix seconds |
-| `0x49575402` | Close: no parameters |
-| `0x49575403` | Update: objective text |
-
-Integers use type byte `0x00` and a signed 32-bit big-endian value. Strings
-use type byte `0x02`, valid UTF-8 of at most 64 bytes, and a NUL terminator.
-The parameter list ends with `0x0F` and optional zero padding. Unknown tags,
-malformed parameters, and truncated input leave the current timer unchanged.
-Open text may use `title|objective`; absent or empty components use
-`Instanced Content` and `Custom Objective` as appropriate. Whitespace is
-normalized. Remaining time starts at finish time minus the message timestamp,
-then follows a monotonic clock and rounds up to whole seconds. These tags,
-parameters, and limits are the [launcher consumer contract](../client/src/custom_timer.cpp),
-not retail timer facts.
-
 ### Packet evidence
 
 The catalog reference is
 [`XIVLegacy/xivl-opcodes:opcodes.json`](https://github.com/XIVLegacy/xivl-opcodes/blob/main/opcodes.json),
-in `MapClientbound`. Its `0x0133` GenericData record identifies the carrier;
-it does not establish Bahamut's timer tags. The `0x0134` actor-state byte is
-documented in
+in `MapClientbound`. The `0x0134` actor-state byte is documented in
 [`XIVLegacy/xivl-opcodes:data/achievement_lifecycle.json`](https://github.com/XIVLegacy/xivl-opcodes/blob/main/data/achievement_lifecycle.json),
 record `s2c-0134-actor-state`.
 
@@ -870,11 +834,6 @@ saved in `config/addons/<id>/settings.ini`.
 
 ### Experimental addon state
 
-- `bahamut.custom_timer()` is available only to addon ID `customtimer`. It
-  returns `nil` when no timer is active or the service is unavailable;
-  otherwise it returns `instance_name`, `objective`, and integer
-  `remaining_seconds`. See [Custom Timer](#custom-timer) for the tag and
-  lifetime limits.
 - `bahamut.enemy_casts()` is available only to addon ID `enemycast`. It
   returns an array of at most four rows, or an empty table when no rows or
   player state are available. Each row has `actor_id`, `command_id`, `name`,

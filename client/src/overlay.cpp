@@ -793,9 +793,9 @@ void DrawAddonWindow(void* context, const char* addonId, const char* title, cons
                                 ImVec2(0.0f, 0.5f));
         ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
     }
-    else if (id == "targethp" || id == "customtimer")
+    else if (id == "targethp")
     {
-        const float horizontalPosition = id == "targethp" ? 0.25f : 0.75f;
+        const float horizontalPosition = 0.25f;
         ImGui::SetNextWindowPos(ImVec2(
                                     viewport->WorkPos.x + viewport->WorkSize.x * horizontalPosition,
                                     viewport->WorkPos.y + 16.0f),

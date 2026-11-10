@@ -792,7 +792,7 @@ bool InstallRenderBoundary(BahamutRuntimeTelemetry*               telemetry,
     };
     const bool packetObserverRequired = !HasTestFault(L"BAHAMUT_RUNTIME_TEST_STUB") && addonHost != nullptr &&
                                         (addonAvailable("distance") || addonAvailable("targethp") ||
-                                         addonAvailable("enemycast") || addonAvailable("customtimer") ||
+                                         addonAvailable("enemycast") ||
                                          addonAvailable("zonename") || addonAvailable("packetlogger") ||
                                          addonAvailable("combatparser") || addonAvailable("targetlines") ||
                                          bahamut_client::TargetlinesProbeRequested());

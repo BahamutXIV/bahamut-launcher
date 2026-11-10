@@ -205,9 +205,9 @@ void ResetDrawCapture(DrawCapture& capture)
 
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc != 18)
+    if (argc != 17)
     {
-        std::cerr << "usage: addon-host-tests <fps-manifest> <fault-manifest> <pos-manifest> <wiki-manifest> <chatlogs-manifest> <zonename-manifest> <packetlogger-manifest> <fault-packetlogger-manifest> <distance-manifest> <enemycast-manifest> <targethp-manifest> <customtimer-manifest> <combatparser-manifest> <targetlines-manifest> <autologin-manifest> <settings> <chat-logs>\n";
+        std::cerr << "usage: addon-host-tests <fps-manifest> <fault-manifest> <pos-manifest> <wiki-manifest> <chatlogs-manifest> <zonename-manifest> <packetlogger-manifest> <fault-packetlogger-manifest> <distance-manifest> <enemycast-manifest> <targethp-manifest> <combatparser-manifest> <targetlines-manifest> <autologin-manifest> <settings> <chat-logs>\n";
         return 2;
     }
     bahamut_client::PlayerStateService  castPlayer;
@@ -267,17 +267,17 @@ int wmain(int argc, wchar_t** argv)
     const std::filesystem::path                zonenameManifest(argv[6]);
     const std::filesystem::path                packetloggerManifest(argv[7]);
     const std::filesystem::path                faultPacketloggerManifest(argv[8]);
-    const std::array<std::filesystem::path, 4> lockManifests = {
-        argv[9], argv[10], argv[11], argv[12]
+    const std::array<std::filesystem::path, 3> lockManifests = {
+        argv[9], argv[10], argv[11]
     };
-    const std::array<std::string_view, 4> lockIds = {
-        "distance", "enemycast", "targethp", "customtimer"
+    const std::array<std::string_view, 3> lockIds = {
+        "distance", "enemycast", "targethp"
     };
-    const std::filesystem::path combatParserManifest(argv[13]);
-    const std::filesystem::path targetlinesManifest(argv[14]);
-    const std::filesystem::path autologinManifest(argv[15]);
-    const std::filesystem::path settings(argv[16]);
-    const std::filesystem::path chatLogs(argv[17]);
+    const std::filesystem::path combatParserManifest(argv[12]);
+    const std::filesystem::path targetlinesManifest(argv[13]);
+    const std::filesystem::path autologinManifest(argv[14]);
+    const std::filesystem::path settings(argv[15]);
+    const std::filesystem::path chatLogs(argv[16]);
     const std::time_t           now = std::time(nullptr);
     std::tm                     local{};
     localtime_s(&local, &now);
@@ -324,7 +324,6 @@ int wmain(int argc, wchar_t** argv)
              settings / L"distance" / L"settings.ini",
              settings / L"enemycast" / L"settings.ini",
              settings / L"targethp" / L"settings.ini",
-             settings / L"customtimer" / L"settings.ini",
              settings / L"combatparser" / L"settings.ini",
              settings / L"packetlogger" / L"settings.ini",
              dailyChatLog,
