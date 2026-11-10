@@ -6,7 +6,6 @@
 #include "camera_zoom.h"
 #include "chat_boundary.h"
 #include "crash_log.h"
-#include "custom_timer.h"
 #include "dat_overlay.h"
 #include "enemy_cast.h"
 #include "equipment_state.h"
@@ -300,7 +299,6 @@ public:
         }
         addonHost_.SetPlayerStateService(&playerState_);
         addonHost_.SetTargetDistanceService(&targetDistance_);
-        addonHost_.SetCustomTimerService(&customTimer_);
         addonHost_.SetEnemyCastService(&enemyCast_);
         addonHost_.SetAutologinService(&bahamut_client::ProductionAutologinService());
         addonHost_.SetActorNameService(&actorNames_);
@@ -379,7 +377,6 @@ public:
                                     actorNames_.Observe(message);
                                     targetDistance_.Observe(message);
                                     targetlines_.Observe(message);
-                                    customTimer_.Observe(message);
                                     enemyCast_.Observe(message);
                                     addonHost_.QueueCombatResult(message);
                                 });
@@ -758,7 +755,6 @@ private:
     bahamut_client::ActorNameService                      actorNames_{ &playerState_ };
     bahamut_client::TargetDistanceService                 targetDistance_{ &playerState_, &actorNames_ };
     bahamut_client::TargetlinesService                    targetlines_{ &playerState_, &targetDistance_ };
-    bahamut_client::CustomTimerService                    customTimer_;
     bahamut_client::EnemyCastService                      enemyCast_{ &playerState_, &actorNames_ };
     packet_observer::PacketObserver                       packetObserver_;
     bahamut_client::ObjectDistanceService                 objectDistance_;

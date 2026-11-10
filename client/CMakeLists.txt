@@ -214,8 +214,6 @@ add_library(bahamut SHARED
     src/xhbar_runtime.h
     src/xhbar_slots.cpp
     src/xhbar_slots.h
-    src/custom_timer.cpp
-    src/custom_timer.h
     src/enemy_cast.cpp
     src/enemy_cast.h
     src/login_reader.cpp
@@ -353,9 +351,6 @@ target_link_libraries(bahamut-test-target-distance-objects PRIVATE minhook)
 add_library(bahamut-test-player-state-objects OBJECT src/player_state.cpp src/login_reader.cpp)
 target_include_directories(bahamut-test-player-state-objects PRIVATE api src)
 target_link_libraries(bahamut-test-player-state-objects PRIVATE minhook)
-
-add_library(bahamut-test-custom-timer-objects OBJECT src/custom_timer.cpp)
-target_include_directories(bahamut-test-custom-timer-objects PRIVATE src)
 
 add_library(bahamut-test-enemy-cast-objects OBJECT src/enemy_cast.cpp)
 target_include_directories(bahamut-test-enemy-cast-objects PRIVATE api src vendor/minhook/include)
@@ -522,13 +517,6 @@ add_executable(bahamut-xhbar-slots-tests
 )
 target_include_directories(bahamut-xhbar-slots-tests PRIVATE src)
 
-add_executable(bahamut-custom-timer-tests
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
-    src/custom_timer.h
-    tests/custom_timer_tests.cpp
-)
-target_include_directories(bahamut-custom-timer-tests PRIVATE src)
-
 add_executable(bahamut-enemy-cast-tests
     $<TARGET_OBJECTS:bahamut-test-actor-name-objects>
     src/actor_name.h
@@ -553,8 +541,6 @@ add_executable(bahamut-addon-host-tests
     src/actor_name.h
     $<TARGET_OBJECTS:bahamut-test-addon-host-objects>
     src/addon_host.h
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
-    src/custom_timer.h
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     src/enemy_cast.h
     $<TARGET_OBJECTS:bahamut-test-player-state-objects>
@@ -591,8 +577,6 @@ add_executable(bahamut-runtime-commands-tests
     src/actor_name.h
     $<TARGET_OBJECTS:bahamut-test-addon-host-objects>
     src/addon_host.h
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
-    src/custom_timer.h
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     src/enemy_cast.h
     $<TARGET_OBJECTS:bahamut-test-player-state-objects>
@@ -629,7 +613,6 @@ add_executable(bahamut-action-movement-addon-tests
     $<TARGET_OBJECTS:bahamut-test-actor-name-objects>
     $<TARGET_OBJECTS:bahamut-test-addon-host-objects>
     src/addon_host.h
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     $<TARGET_OBJECTS:bahamut-test-player-state-objects>
     $<TARGET_OBJECTS:bahamut-test-packet-capture-objects>
@@ -649,7 +632,6 @@ add_executable(bahamut-action-movement-lua-tests
     $<TARGET_OBJECTS:bahamut-test-action-movement-objects>
     $<TARGET_OBJECTS:bahamut-test-actor-name-objects>
     $<TARGET_OBJECTS:bahamut-test-addon-host-objects>
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     src/chat_boundary.cpp
     src/command_boundary.cpp
@@ -730,8 +712,6 @@ add_executable(bahamut-gearsets-tests
     src/actor_name.h
     $<TARGET_OBJECTS:bahamut-test-addon-host-objects>
     src/addon_host.h
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
-    src/custom_timer.h
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     src/enemy_cast.h
     $<TARGET_OBJECTS:bahamut-test-player-state-objects>
@@ -782,8 +762,6 @@ add_executable(bahamut-command-boundary-tests
     src/chat_boundary.h
     src/command_boundary.cpp
     src/command_boundary.h
-    $<TARGET_OBJECTS:bahamut-test-custom-timer-objects>
-    src/custom_timer.h
     $<TARGET_OBJECTS:bahamut-test-enemy-cast-objects>
     src/enemy_cast.h
     $<TARGET_OBJECTS:bahamut-test-player-state-objects>
@@ -1011,7 +989,6 @@ add_test(
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/distance/addon.toml
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/enemycast/addon.toml
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/targethp/addon.toml
-        ${CMAKE_CURRENT_SOURCE_DIR}/../addons/customtimer/addon.toml
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/combatparser/addon.toml
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/targetlines/addon.toml
         ${CMAKE_CURRENT_SOURCE_DIR}/../addons/autologin/addon.toml
@@ -1042,7 +1019,6 @@ add_test(
         ${CMAKE_CURRENT_BINARY_DIR}/runtime-commands-test-settings
         ${CMAKE_CURRENT_BINARY_DIR}/runtime-commands-test-chat-logs
 )
-add_test(NAME bahamut-custom-timer COMMAND bahamut-custom-timer-tests)
 add_test(NAME bahamut-enemy-cast COMMAND bahamut-enemy-cast-tests)
 add_test(NAME bahamut-player-state COMMAND bahamut-player-state-tests)
 add_test(NAME bahamut-target-distance COMMAND bahamut-target-distance-tests)

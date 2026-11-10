@@ -432,10 +432,6 @@ mod tests {
                 include_str!("../../addons/enemycast/addon.toml"),
             ),
             ("targethp", include_str!("../../addons/targethp/addon.toml")),
-            (
-                "customtimer",
-                include_str!("../../addons/customtimer/addon.toml"),
-            ),
         ] {
             let manifest = toml::from_str::<AddonManifest>(text).unwrap();
             assert_eq!(manifest.id, id);

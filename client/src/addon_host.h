@@ -23,7 +23,6 @@ namespace bahamut_client
 
 class PlayerStateService;
 class TargetDistanceService;
-class CustomTimerService;
 class EnemyCastService;
 class ActorNameService;
 class ActionMovementService;
@@ -123,7 +122,6 @@ public:
 
     void SetPlayerStateService(bahamut_client::PlayerStateService* playerState);
     void SetTargetDistanceService(bahamut_client::TargetDistanceService* targetDistance);
-    void SetCustomTimerService(bahamut_client::CustomTimerService* customTimer);
     void SetEnemyCastService(bahamut_client::EnemyCastService* enemyCast);
     void SetActorNameService(bahamut_client::ActorNameService* actorNames);
     void SetAutologinService(bahamut_client::AutologinService* autologin);
@@ -194,7 +192,6 @@ private:
     static int LuaTargetDistance(lua_State* state);
     static int LuaTargetHp(lua_State* state);
     static int LuaAutologinStart(lua_State* state);
-    static int LuaCustomTimer(lua_State* state);
     static int LuaEnemyCasts(lua_State* state);
     static int LuaWindow(lua_State* state);
     static int LuaRawText(lua_State* state);
@@ -236,7 +233,6 @@ private:
         AddonHost*                             owner,
         bahamut_client::PlayerStateService*    playerState,
         bahamut_client::TargetDistanceService* targetDistance,
-        bahamut_client::CustomTimerService*    customTimer,
         bahamut_client::EnemyCastService*      enemyCast,
         bahamut_client::AutologinService*      autologin,
         const AddonClipboardSink*              clipboardSink,
@@ -281,7 +277,6 @@ private:
     std::filesystem::path                  chatLogsRoot_;
     bahamut_client::PlayerStateService*    playerState_    = nullptr;
     bahamut_client::TargetDistanceService* targetDistance_ = nullptr;
-    bahamut_client::CustomTimerService*    customTimer_    = nullptr;
     bahamut_client::EnemyCastService*      enemyCast_      = nullptr;
     AddonClipboardSink                     clipboardSink_;
     AddonChatSink                          chatSink_;
