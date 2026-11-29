@@ -299,10 +299,11 @@ failed. Review both for local paths before sharing them.
   launcher can report a rejection that happens after the client is ready only
   with `close_on_game_start = false`.
 
-A client window that closes before a world is shown, including through Quit on
-the title screen, ends the client with exit code `1`. The launcher log then
-records `native client exited with an error`. After a successful launch, that
-entry for such a close does not mean that Play failed.
+Some Bahamut client builds end with exit code `1` when their window closes on
+the title or character screens, including through Quit on the title screen, and
+the launcher log then records `native client exited with an error`. Current
+builds exit `0` for such a close. With an older build, that entry after a
+successful launch and a deliberate close does not mean that Play failed.
 
 The exit codes and readiness lines are in the
 [native client hand-off](handshake.md#native-client-hand-off). The Wine and
