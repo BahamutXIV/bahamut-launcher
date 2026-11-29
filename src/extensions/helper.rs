@@ -37,6 +37,14 @@ pub enum HelperErrorCode {
     TargetEntryTimeout,
     ProcessHandleTransferFailed,
     TargetTerminationFailed,
+    /// The native client's install check failed.
+    InstallGateFailed,
+    /// The native client refused the launch ticket.
+    InvalidHandoff,
+    /// The native client's own preflight failed.
+    ClientCheckFailed,
+    /// The native client refused the startup script.
+    StartupScriptRejected,
     Unknown,
 }
 
@@ -173,6 +181,10 @@ fn parse_error_line(line: &str) -> Option<HelperFailure> {
         "TargetEntryTimeout" => HelperErrorCode::TargetEntryTimeout,
         "ProcessHandleTransferFailed" => HelperErrorCode::ProcessHandleTransferFailed,
         "TargetTerminationFailed" => HelperErrorCode::TargetTerminationFailed,
+        "InstallGateFailed" => HelperErrorCode::InstallGateFailed,
+        "InvalidHandoff" => HelperErrorCode::InvalidHandoff,
+        "ClientCheckFailed" => HelperErrorCode::ClientCheckFailed,
+        "StartupScriptRejected" => HelperErrorCode::StartupScriptRejected,
         code if code.contains("Patch") => HelperErrorCode::PatchApplyFailed,
         _ => HelperErrorCode::Unknown,
     };
@@ -282,6 +294,13 @@ mod tests {
             (
                 "TargetTerminationFailed",
                 HelperErrorCode::TargetTerminationFailed,
+            ),
+            ("InstallGateFailed", HelperErrorCode::InstallGateFailed),
+            ("InvalidHandoff", HelperErrorCode::InvalidHandoff),
+            ("ClientCheckFailed", HelperErrorCode::ClientCheckFailed),
+            (
+                "StartupScriptRejected",
+                HelperErrorCode::StartupScriptRejected,
             ),
         ];
         for (code, expected) in cases {

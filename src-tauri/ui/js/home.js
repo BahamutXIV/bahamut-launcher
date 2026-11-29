@@ -380,6 +380,14 @@ async function launchGame() {
       reportFailure(feedback, 'launch game', error, { message:'The server address changed. Log in again.' });
       return;
     }
+    if (error?.kind === 'session-expired') {
+      forgetSession();
+      home.gameRunning = false;
+      home.gameLaunchPending = false;
+      await refreshHomeStatus();
+      reportFailure(feedback, 'launch game', error, { message:'Your session is no longer valid. Log in again.' });
+      return;
+    }
     const copies = {
       'no-install':'Game install not found. Set the install path in Settings.',
       preparation:`Couldn't prepare the game to launch. ${SUPPORT_COPY}`,
@@ -388,6 +396,8 @@ async function launchGame() {
       extensions:`Couldn't load client extensions. ${SUPPORT_COPY}`,
       prerequisite:`Couldn't prepare the Windows runtime. ${SUPPORT_COPY}`,
       'game-running':'Close the current game before launching another.',
+      'repair-required':`The game files did not pass the native client's checks. Try Repair Install in Settings. If the problem remains, open Help for the client's message. ${SUPPORT_COPY}`,
+      'native-client-missing':`The native client was not found. Choose Retail under Game Client in Settings, or correct native_client_path in bahamut.ini.`,
     };
     const kind = error?.kind || 'server';
     const message = copies[kind] || `Couldn't launch the game. ${SUPPORT_COPY}`;
@@ -408,9 +418,26 @@ async function refreshGameStatus() {
     if (revision !== home.gameStatusRevision || (!gameRunning && home.gameLaunchPending)) return;
     home.gameRunning = gameRunning;
     document.querySelector('#home-primary').disabled = home.gameRunning || Boolean(home.installSnapshot?.is_running);
+    if (!gameRunning) await checkNativeExit();
   } catch (error) {
     recordPollingFailure('home', 'read game status', error, 'Couldn\'t read game process status.');
   }
+}
+
+// Exit code 5 of the native client: the lobby rejected the session after the client was ready.
+// The code is observable only while the launcher stays open.
+async function checkNativeExit() {
+  let code;
+  try {
+    code = await invoke('take_native_exit');
+  } catch (error) {
+    recordFailure('home', 'read the game exit code', error, 'Couldn\'t read the game exit code.');
+    return;
+  }
+  if (code !== 5) return;
+  forgetSession();
+  await refreshHomeStatus();
+  showFeedback(feedbackToken('#session-card'), 'The server rejected your session. Log in again.', 'error');
 }
 
 async function refreshInstallSnapshot() {
@@ -453,6 +480,7 @@ async function refreshHomeStatus(installSnapshot = null) {
   }
   const [status, gameRunning, install] = result;
   if (sessionToken !== home.token) return false;
+  const wasRunning = home.gameRunning;
   home.status = status;
   if (gameStatusRevision === home.gameStatusRevision && (gameRunning || !home.gameLaunchPending)) {
     home.gameRunning = Boolean(gameRunning);
@@ -467,6 +495,7 @@ async function refreshHomeStatus(installSnapshot = null) {
     localStorage.removeItem('bahamut-install-destination');
   }
   renderHome();
+  if (wasRunning && !home.gameRunning) await checkNativeExit();
   return true;
 }
 

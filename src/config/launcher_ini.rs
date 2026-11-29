@@ -12,7 +12,8 @@ use std::sync::{Mutex, MutexGuard};
 use crate::config::atomic_write::write_atomic;
 use crate::config::dirs;
 use crate::config::preferences::{
-    AudioSettings, GameSettings, GraphicsSettings, Preferences, valid_borderless_monitor_id,
+    AudioSettings, ClientKind, GameSettings, GraphicsSettings, Preferences,
+    valid_borderless_monitor_id,
 };
 use crate::profiles::{self, ServerProfile, ServersFile};
 
@@ -209,6 +210,8 @@ impl LauncherConfig {
                 "content_root",
                 "download_cache_dir",
                 "borderless_monitor",
+                "client_kind",
+                "native_client_path",
             ],
         )?;
         let developer = section(&sections, "developer")?;
@@ -230,6 +233,19 @@ impl LauncherConfig {
         preferences.launcher.content_root = optional_string(launcher, "content_root");
         preferences.launcher.download_cache_dir = optional_path(launcher, "download_cache_dir");
         preferences.launcher.borderless_monitor = optional_string(launcher, "borderless_monitor");
+        preferences.launcher.client_kind = match launcher.get("client_kind") {
+            Some(value) => {
+                value
+                    .parse::<ClientKind>()
+                    .map_err(|()| LauncherConfigError::Invalid {
+                        section: "launcher".into(),
+                        key: "client_kind",
+                        message: "expected retail or native".into(),
+                    })?
+            }
+            None => ClientKind::Retail,
+        };
+        preferences.launcher.native_client_path = optional_path(launcher, "native_client_path");
         preferences.developer.enable_verbose_wine_debug =
             parse_bool(developer, "developer", "enable_verbose_wine_debug")?;
         preferences.game = parse_game_settings(&sections)?;
@@ -277,6 +293,17 @@ impl LauncherConfig {
             "borderless_monitor",
             p.launcher.borderless_monitor.as_deref(),
         );
+        // Written only when set: a launcher without these keys rejects a file that names them.
+        if p.launcher.client_kind != ClientKind::Retail {
+            let _ = writeln!(out, "client_kind = {}", p.launcher.client_kind);
+        }
+        if p.launcher.native_client_path.is_some() {
+            push_optional(
+                &mut out,
+                "native_client_path",
+                p.launcher.native_client_path.as_deref(),
+            );
+        }
         out.push('\n');
         let _ = write!(
             out,
@@ -370,6 +397,10 @@ impl LauncherConfig {
             (
                 "download_cache_dir",
                 self.preferences.launcher.download_cache_dir.as_deref(),
+            ),
+            (
+                "native_client_path",
+                self.preferences.launcher.native_client_path.as_deref(),
             ),
         ] {
             if let Some(value) = value {
@@ -1014,6 +1045,66 @@ mod tests {
             LauncherConfig::from_ini_str(starter).unwrap(),
             LauncherConfig::defaults()
         );
+    }
+
+    #[test]
+    fn a_default_configuration_serializes_without_the_native_client_keys() {
+        let text = LauncherConfig::defaults().to_ini_string();
+        assert!(!text.contains("client_kind"), "{text}");
+        assert!(!text.contains("native_client_path"), "{text}");
+        let parsed = LauncherConfig::from_ini_str(&text).unwrap();
+        assert_eq!(parsed.preferences.launcher.client_kind, ClientKind::Retail);
+        assert_eq!(parsed.preferences.launcher.native_client_path, None);
+    }
+
+    #[test]
+    fn native_client_keys_round_trip_and_absent_means_retail() {
+        let mut config = LauncherConfig::defaults();
+        config.preferences.launcher.client_kind = ClientKind::Native;
+        config.preferences.launcher.native_client_path =
+            Some(PathBuf::from("/opt/client/bahamut-client"));
+        let text = config.to_ini_string();
+        assert!(text.contains("client_kind = native\n"), "{text}");
+        assert!(text.contains("native_client_path = /opt/client/bahamut-client\n"));
+        assert_eq!(LauncherConfig::from_ini_str(&text).unwrap(), config);
+
+        let retail = text.replace("client_kind = native", "client_kind = retail");
+        assert_eq!(
+            LauncherConfig::from_ini_str(&retail)
+                .unwrap()
+                .preferences
+                .launcher
+                .client_kind,
+            ClientKind::Retail
+        );
+        let blank = text
+            .replace("client_kind = native\n", "")
+            .replace("/opt/client/bahamut-client", "");
+        let parsed = LauncherConfig::from_ini_str(&blank).unwrap();
+        assert_eq!(parsed.preferences.launcher.client_kind, ClientKind::Retail);
+        assert_eq!(parsed.preferences.launcher.native_client_path, None);
+    }
+
+    #[test]
+    fn any_other_client_kind_is_invalid() {
+        let defaults = LauncherConfig::defaults().to_ini_string();
+        for value in ["", "Native", "wine"] {
+            let text = defaults.replace(
+                "[launcher]\n",
+                &format!("[launcher]\nclient_kind = {value}\n"),
+            );
+            let error = LauncherConfig::from_ini_str(&text).unwrap_err();
+            assert!(
+                matches!(
+                    &error,
+                    LauncherConfigError::Invalid {
+                        key: "client_kind",
+                        ..
+                    }
+                ),
+                "{value:?}: {error:?}"
+            );
+        }
     }
 
     #[test]

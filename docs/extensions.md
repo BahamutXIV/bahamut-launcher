@@ -44,9 +44,11 @@ repository's plugins and addons. Loading them depends on the platform:
 | Windows | Implemented. The loader starts the client and loads `bahamut.dll` as described in the [Handshake](handshake.md#windows-launch). |
 | macOS | Implemented, unverified against a live client. If `bahamut-loader.exe` and `bahamut.dll` are in the launcher [install root](configuration.md#macos-app-layout), the loader runs under the managed Sikarugir Wine engine. The install root is `Contents/Resources` in the app or beside the executable in a portable tree. |
 | Linux | The [Flatpak package](flatpak.md) supports SteamOS and Steam Deck. If `bahamut-loader.exe` and `bahamut.dll` are in the launcher [install root](configuration.md#linux-package-layout), the loader runs under the [managed Wine engine](configuration.md#linux-wine-engine) or the Wine selected by `BAHAMUT_WINE`. If the engine cannot be installed or the host is not x86_64, it uses system `wine`. The install root is beside the executable in both the Linux package and a portable tree. |
+| Native client, every platform | None. With [`client_kind = native`](configuration.md#native-client-settings) the launch ticket [passes the extension values](handshake.md#extension-values) and DAT roots. The current native client applies only the DAT roots, so no addon or plugin selection takes effect. Native Play from the launcher window is unverified. |
 
 See [Wine extension launch](handshake.md#wine-extension-launch) for the launch
-transaction, logs, and fallback when either loader file is missing.
+transaction, logs, and fallback when either loader file is missing. The sections
+after this one describe the client module unless they name the native client.
 
 On macOS and Linux:
 

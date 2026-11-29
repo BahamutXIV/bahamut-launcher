@@ -613,7 +613,11 @@ fn interrupted_publication_can_be_recovered_without_file_selection() {
     fs::rename(&live, &rollback).unwrap();
     assert!(!crate::content::check_game_version(&fixture.game));
     assert_ne!(
-        crate::install_check::check_install(Some(&fixture.game)).state,
+        crate::install_check::check_install(
+            Some(&fixture.game),
+            crate::config::preferences::ClientKind::Retail,
+        )
+        .state,
         crate::install_check::InstallState::Ready
     );
     crate::atomic_fs::rename_noreplace(&join_relative(&staged_root, &file.path), &live).unwrap();
@@ -631,7 +635,11 @@ fn interrupted_publication_can_be_recovered_without_file_selection() {
     assert_eq!(fs::read(live).unwrap(), fixture.contents["data/client.dat"]);
     assert!(!recovery_pending(&fixture.game));
     assert_eq!(
-        crate::install_check::check_install(Some(&fixture.game)).state,
+        crate::install_check::check_install(
+            Some(&fixture.game),
+            crate::config::preferences::ClientKind::Retail,
+        )
+        .state,
         crate::install_check::InstallState::Ready
     );
 }

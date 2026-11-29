@@ -1,13 +1,12 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::extensions::{
-    HelperErrorCode, HelperFailure, HelperInvocation, HelperPlanError, parse_wait_mode_line,
-};
+use crate::extensions::{HelperErrorCode, HelperFailure, HelperInvocation, HelperPlanError};
+use crate::platform::log_lines::LogLines;
 use crate::platform::{LaunchError, LaunchedGame};
 
 /// Loader `--timeout-ms` under Wine; the loader's native ready timeout is too short for Wine start-up.
@@ -302,33 +301,6 @@ fn await_readiness(
             )));
         }
         std::thread::sleep(READINESS_POLL_INTERVAL);
-    }
-}
-
-/// Incremental line reader over a log that the helper is still appending to.
-#[derive(Default)]
-struct LogLines {
-    pending: Vec<u8>,
-}
-
-impl LogLines {
-    fn scan(&mut self, log: &mut File, final_scan: bool) -> Option<Result<u32, HelperFailure>> {
-        if let Err(error) = log.read_to_end(&mut self.pending) {
-            return Some(Err(helper_failure(format!(
-                "reading the helper log: {error}"
-            ))));
-        }
-        while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
-            let line: Vec<u8> = self.pending.drain(..=end).collect();
-            if let Some(result) = parse_wait_mode_line(&String::from_utf8_lossy(&line)) {
-                return Some(result);
-            }
-        }
-        if final_scan && !self.pending.is_empty() {
-            let line = std::mem::take(&mut self.pending);
-            return parse_wait_mode_line(&String::from_utf8_lossy(&line));
-        }
-        None
     }
 }
 

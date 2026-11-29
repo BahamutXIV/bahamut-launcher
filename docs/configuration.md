@@ -201,6 +201,8 @@ borderless_monitor =
 game_location =
 content_root =
 download_cache_dir =
+client_kind = retail
+native_client_path =
 
 [game]
 initialized = false
@@ -280,6 +282,31 @@ the primary display, or the first available display if no primary is reported.
 An explicit selection controls both borderless placement and the native
 resolution override. The control is disabled in other display modes and is
 unavailable on Linux and macOS.
+
+#### Native client settings
+
+- `client_kind` is `retail` or `native`. It defaults to `retail` if absent, and
+  any other value, including a blank one, is an error. Settings > General >
+  Game Client changes it. `retail` starts `ffxivgame.exe`. `native` uses the
+  [native client hand-off](handshake.md#native-client-hand-off).
+- `native_client_path` replaces the packaged native client with another
+  executable. It must be an absolute path. Blank means the packaged name in the
+  install root, which release packages do not include. Only the INI file sets
+  it.
+
+The launcher writes `client_kind` only when it is `native`, and
+`native_client_path` only when it is set. A launcher that does not know these
+keys rejects a file that names either one. Before using such a launcher, remove
+both lines.
+
+With `native`, login, Home, and Play need `game.ver` for 1.23b, the `data` and
+`client` folders, and no install receipt. They look for no executable. Play also
+runs the [native file gate](handshake.md#native-client-hand-off). Both XIV
+Config buttons are hidden, because XIV Config belongs to the retail client.
+
+The native client's output is in
+`<state-root>/logs/client/bahamut-client.log`, and the previous launch is in
+`bahamut-client.previous.log`.
 
 The packaged loader and `bahamut.dll` are included launcher components, not
 player configuration options. `news.toml` remains separate from writable

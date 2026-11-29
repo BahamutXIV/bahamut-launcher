@@ -452,6 +452,37 @@ impl Default for ScreenshotSettings {
     }
 }
 
+/// Which game client Play starts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub enum ClientKind {
+    #[serde(rename = "retail")]
+    #[default]
+    Retail,
+    #[serde(rename = "native")]
+    Native,
+}
+
+impl std::fmt::Display for ClientKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Retail => "retail",
+            Self::Native => "native",
+        })
+    }
+}
+
+impl FromStr for ClientKind {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "retail" => Ok(Self::Retail),
+            "native" => Ok(Self::Native),
+            _ => Err(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherSection {
     pub close_on_game_start: bool,
@@ -463,6 +494,9 @@ pub struct LauncherSection {
     pub download_cache_dir: Option<PathBuf>,
     /// Optional Windows monitor device-interface identity for borderless mode.
     pub borderless_monitor: Option<String>,
+    pub client_kind: ClientKind,
+    /// Replaces the packaged native client. Only an absolute path starts.
+    pub native_client_path: Option<PathBuf>,
 }
 
 pub const MAX_BORDERLESS_MONITOR_ID_BYTES: usize = 1024;
@@ -482,6 +516,8 @@ impl Default for LauncherSection {
             content_root: None,
             download_cache_dir: None,
             borderless_monitor: None,
+            client_kind: ClientKind::Retail,
+            native_client_path: None,
         }
     }
 }

@@ -234,3 +234,57 @@ fn launch_translation_uses_preparation_for_known_setup_failures() {
         map_launch_error(LaunchError::MissingConfigBinary(PathBuf::from("C:/game")));
     assert_eq!(missing_config.kind, "preparation");
 }
+
+#[test]
+fn native_launch_failures_have_their_own_frontend_kinds() {
+    use bahamut_launcher::extensions::HelperErrorCode;
+    use bahamut_launcher::platform::native::{NativeClientFailure, NativePlanError};
+
+    let kind = |error| map_launch_error(error).kind;
+    assert_eq!(
+        kind(LaunchError::MissingNativeClient(PathBuf::from("client"))),
+        "native-client-missing"
+    );
+    let gate = map_launch_error(LaunchError::NativeInstallGate {
+        missing: 3,
+        mismatched: 2,
+    });
+    assert_eq!(gate.kind, "repair-required");
+    let message = gate.message.unwrap();
+    assert!(message.contains("3 files are missing") && message.contains("2 differ"));
+    assert_eq!(
+        kind(LaunchError::NativePlan(NativePlanError::TooLong)),
+        "preparation"
+    );
+    assert_eq!(kind(LaunchError::SessionRejected), "session-expired");
+
+    for (code, exit_code, expected) in [
+        (Some(HelperErrorCode::InvalidHandoff), None, "preparation"),
+        (
+            Some(HelperErrorCode::ClientCheckFailed),
+            None,
+            "repair-required",
+        ),
+        (
+            Some(HelperErrorCode::InstallGateFailed),
+            None,
+            "repair-required",
+        ),
+        (
+            Some(HelperErrorCode::StartupScriptRejected),
+            None,
+            "extensions",
+        ),
+        (None, Some(3), "repair-required"),
+        (None, Some(1), "server"),
+        (None, None, "server"),
+    ] {
+        let error = map_launch_error(LaunchError::NativeClient(NativeClientFailure {
+            code,
+            exit_code,
+            detail: "client preflight rejected".into(),
+        }));
+        assert_eq!(error.kind, expected, "{code:?} {exit_code:?}");
+        assert!(error.message.unwrap().contains("client preflight rejected"));
+    }
+}
