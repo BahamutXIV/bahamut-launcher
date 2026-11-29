@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use crate::presentation::{
     HomeLifecycleState, HomeStatusView, home_presentation, resolve_home_lifecycle,
 };
-use crate::shell_config::{default_game_dir_hint, resolve_game_dir};
+use crate::shell_config::{default_game_dir_hint, resolve_client_kind, resolve_game_dir};
 
 static LAST_LOGGED_HOME_STATE: Mutex<Option<HomeLifecycleState>> = Mutex::new(None);
 
@@ -17,7 +17,7 @@ pub(crate) async fn get_home_status(authenticated: bool) -> Result<HomeStatusVie
 }
 
 pub(crate) fn get_home_status_for(authenticated: bool) -> HomeStatusView {
-    let status = install_check::check_install(resolve_game_dir().as_deref());
+    let status = install_check::check_install(resolve_game_dir().as_deref(), resolve_client_kind());
     let state = resolve_home_lifecycle(&status.state, authenticated);
     let presentation = home_presentation(state);
     let game_version = match status.state {

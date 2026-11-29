@@ -5,7 +5,7 @@ use bahamut_launcher::config::extension_config::{
     DatsConfig, ExtensionsConfig, load_screenshot_settings,
 };
 use bahamut_launcher::config::launcher_ini::LauncherConfig;
-use bahamut_launcher::config::preferences::{Preferences, ScreenshotSettings};
+use bahamut_launcher::config::preferences::{ClientKind, Preferences, ScreenshotSettings};
 use bahamut_launcher::platform;
 
 pub(crate) fn load_preferences() -> Result<Preferences, String> {
@@ -15,6 +15,13 @@ pub(crate) fn load_preferences() -> Result<Preferences, String> {
 pub(crate) fn load_launcher_config() -> Result<LauncherConfig, String> {
     let _write = LauncherConfig::write_lock().map_err(|error| error.to_string())?;
     LauncherConfig::load().map_err(|error| error.to_string())
+}
+
+/// The saved client kind; an unreadable configuration keeps the retail default.
+pub(crate) fn resolve_client_kind() -> ClientKind {
+    load_preferences()
+        .map(|preferences| preferences.launcher.client_kind)
+        .unwrap_or_default()
 }
 
 pub(crate) fn load_extensions_config() -> Result<ExtensionsConfig, String> {

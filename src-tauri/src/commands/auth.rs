@@ -5,14 +5,16 @@ use bahamut_launcher::auth::types::{
 };
 use bahamut_launcher::config::controller_config::{ControllerConfig, ControllerConfigError};
 use bahamut_launcher::config::dirs;
+use bahamut_launcher::config::extension_config::ExtensionsConfig;
 use bahamut_launcher::config::launcher_ini::LauncherConfig;
-use bahamut_launcher::config::preferences::DisplayMode;
+use bahamut_launcher::config::preferences::{ClientKind, DisplayMode, ScreenshotSettings};
 use bahamut_launcher::config::retail_game;
 use bahamut_launcher::content;
 use bahamut_launcher::install_check::{self, InstallState};
 use bahamut_launcher::login::dev_token::parse_dev_token;
-use bahamut_launcher::platform;
+use bahamut_launcher::platform::{self, native};
 use bahamut_launcher::profiles::ServerProfile;
+use std::path::Path;
 use tauri::{Manager, State};
 use zeroize::Zeroizing;
 
@@ -21,14 +23,20 @@ use crate::presentation::{
     AuthError, AuthOp, LoginShellResponse, RegisterShellResponse, map_launch_error,
 };
 use crate::shell_config::{
-    load_extensions_config, load_launcher_config, load_screenshot_config, resolve_game_dir,
-    resolve_game_dir_for_preferences,
+    load_extensions_config, load_launcher_config, load_screenshot_config, resolve_client_kind,
+    resolve_game_dir, resolve_game_dir_for_preferences,
 };
 use crate::state::GameIpcState;
 
 #[tauri::command]
 pub(crate) fn game_status(state: State<'_, GameIpcState>) -> bool {
     state.is_active()
+}
+
+/// The last native client exit code, returned once. Retail launches record none.
+#[tauri::command]
+pub(crate) fn take_native_exit(state: State<'_, GameIpcState>) -> Option<i32> {
+    state.take_native_exit()
 }
 
 /// Launch with the retained session's exact profile and issuing endpoint.
@@ -93,7 +101,7 @@ pub(crate) fn launch_game_inner(
             "The saved server profile is unavailable. Log in again before launching.",
         )
     })?;
-    AuthClient::for_session(&profile.api_base(), auth_endpoint.as_deref())
+    let session_client = AuthClient::for_session(&profile.api_base(), auth_endpoint.as_deref())
         .map_err(|error| translate_client_error(error, AuthOp::Login))?;
     let game_dir = resolve_game_dir_for_preferences(&config.preferences)
         .ok_or_else(|| AuthError::bare("no-install"))?;
@@ -133,14 +141,47 @@ pub(crate) fn launch_game_inner(
         host = %profile.host,
         game_dir = %game_dir.display(),
         game_settings = ?game_settings,
+        client_kind = %config.preferences.launcher.client_kind,
         "Tauri launch_game invoked"
     );
 
+    let close_on_game_start = config.preferences.launcher.close_on_game_start;
+    let game = match config.preferences.launcher.client_kind {
+        ClientKind::Retail => launch_retail_client(
+            &config,
+            &profile,
+            &game_dir,
+            &token,
+            &extension_config,
+            &screenshot,
+        )?,
+        ClientKind::Native => launch_native_client(
+            &config,
+            &profile,
+            &game_dir,
+            &token,
+            &session_client,
+            &extension_config,
+            &screenshot,
+        )?,
+    };
+
+    Ok((close_on_game_start, game))
+}
+
+fn launch_retail_client(
+    config: &LauncherConfig,
+    profile: &ServerProfile,
+    game_dir: &Path,
+    token: &str,
+    extension_config: &ExtensionsConfig,
+    screenshot: &ScreenshotSettings,
+) -> Result<platform::LaunchedGame, AuthError> {
     crate::prerequisites::ensure_x86_vc_runtime_for_game()
         .map_err(|error| AuthError::with_message("prerequisite", error.to_string()))?;
 
     let extension_artifacts =
-        extensions::launch_artifacts(&extension_config, &screenshot).map_err(AuthError::server)?;
+        extensions::launch_artifacts(extension_config, screenshot).map_err(AuthError::server)?;
     let options = platform::LaunchOptions {
         verbose_wine_debug: config.preferences.developer.enable_verbose_wine_debug,
         display_mode: config.preferences.game.display_mode,
@@ -150,10 +191,49 @@ pub(crate) fn launch_game_inner(
         server_id: profile.stable_id(),
     };
 
-    let game = platform::launch_game(&game_dir, profile.lobby_address(), &token, &options)
-        .map_err(map_launch_error)?;
+    platform::launch_game(game_dir, profile.lobby_address(), token, &options)
+        .map_err(map_launch_error)
+}
 
-    Ok((config.preferences.launcher.close_on_game_start, game))
+/// The native arm needs no Wine, DXVK, Rosetta, `config.pad`, or x86 runtime setup. The order
+/// of its checks and the spawn is owned by [`native::launch_native`].
+fn launch_native_client(
+    config: &LauncherConfig,
+    profile: &ServerProfile,
+    game_dir: &Path,
+    token: &str,
+    session_client: &AuthClient,
+    extension_config: &ExtensionsConfig,
+    screenshot: &ScreenshotSettings,
+) -> Result<platform::LaunchedGame, AuthError> {
+    let (layout, dats, discord_application_id) =
+        extensions::native_launch_settings().map_err(AuthError::server)?;
+    let inventory = content::manifest::shipped_manifest()
+        .map_err(AuthError::server)?
+        .base
+        .ok_or_else(|| AuthError::server("This build ships no game file inventory."))?
+        .final_files;
+    let user_root =
+        dirs::retail_user_dir().map_err(|error| AuthError::server(error.to_string()))?;
+    let request = native::NativeLaunchRequest {
+        profile,
+        game_dir,
+        user_root: &user_root,
+        layout: &layout,
+        display_mode: config.preferences.game.display_mode,
+        borderless_monitor: config.preferences.launcher.borderless_monitor.as_deref(),
+        client_path_override: config.preferences.launcher.native_client_path.as_deref(),
+        inventory: &inventory,
+        extensions: extension_config,
+        dats: &dats,
+        screenshot,
+        discord_application_id,
+        readiness_deadline: native::NATIVE_READINESS_DEADLINE,
+    };
+    native::launch_native(&request, token, || {
+        tauri::async_runtime::block_on(session_client.validate_session(token))
+    })
+    .map_err(map_launch_error)
 }
 
 /// Gamepad setup applies on Linux only; an unreadable setting keeps it off.
@@ -227,7 +307,7 @@ pub(crate) async fn login(
     password: String,
     server: Option<String>,
 ) -> Result<LoginShellResponse, AuthError> {
-    match install_check::check_install(resolve_game_dir().as_deref()).state {
+    match install_check::check_install(resolve_game_dir().as_deref(), resolve_client_kind()).state {
         InstallState::NotFound => return Err(AuthError::bare("no-install")),
         InstallState::FoundOutdated { .. } => return Err(AuthError::bare("outdated-client")),
         InstallState::Ready => {}

@@ -202,6 +202,44 @@ function renderLauncherBehavior(view) {
   });
 }
 
+let clientKind = 'retail';
+let clientKindRevision = 0;
+let clientKindSaveQueue = Promise.resolve();
+
+function renderClientKind(kind) {
+  clientKindRevision += 1;
+  clientKind = kind === 'native' ? 'native' : 'retail';
+  document.querySelectorAll('[data-client-kind-choice]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.clientKindChoice === clientKind));
+  });
+}
+
+function queueClientKindUpdate(next, target) {
+  const token = feedbackToken(target);
+  clearFeedback(token);
+  clientKindSaveQueue = clientKindSaveQueue.then(async () => {
+    const previous = clientKind;
+    try {
+      renderClientKind(await invoke('set_client_kind', { clientKind:next }));
+    } catch (error) {
+      renderClientKind(previous);
+      reportFailure(token, 'save Game Client', error, { context:'set_client_kind' });
+    }
+  });
+  return clientKindSaveQueue;
+}
+
+async function hydrateClientKind() {
+  const token = feedbackToken('[data-client-kind-choice]');
+  const revision = clientKindRevision;
+  try {
+    const kind = await invoke('get_client_kind');
+    if (revision === clientKindRevision) renderClientKind(kind);
+  } catch (error) {
+    reportFailure(token, 'load Game Client', error, { context:'get_client_kind' });
+  }
+}
+
 function renderPadSetup(view) {
   padSetupRevision += 1;
   padSetupView = view;
@@ -297,6 +335,7 @@ function queueLauncherSettingUpdate(save, target, action, context) {
 }
 async function hydrateSettings(lifetimeToken) {
   if (!tauriInvoke) return;
+  void hydrateClientKind();
   const token = feedbackToken(activeSettingsCard());
   const monitorToken = feedbackToken('#borderless-monitor');
   const objectDistanceToken = feedbackToken('#object-distance-range');
@@ -390,4 +429,4 @@ function renderServerSettings(serverSettings) {
   if (home.token) showFeedback(feedbackToken('#profile-server-select'), 'Log out before changing server profiles.');
 }
 
-export { renderChoice, setNestedValue, renderGameSettings, renderBorderlessMonitorSettings, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, renderLauncherBehavior, renderGameSettingProgress, queueGameSettingsUpdate, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings };
+export { renderChoice, setNestedValue, renderGameSettings, renderBorderlessMonitorSettings, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, renderLauncherBehavior, renderGameSettingProgress, queueGameSettingsUpdate, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, queueClientKindUpdate };

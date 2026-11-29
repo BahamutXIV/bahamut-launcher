@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, OnceLock};
 
 use thiserror::Error;
 
@@ -71,6 +72,26 @@ pub enum LaunchError {
 
     #[error(transparent)]
     ExtensionBootstrap(#[from] crate::extensions::HelperFailure),
+
+    #[error("the native client was not found at {0}")]
+    MissingNativeClient(PathBuf),
+
+    #[error(
+        "the game install does not match the file inventory: {missing} files are missing and {mismatched} differ in size or type"
+    )]
+    NativeInstallGate { missing: usize, mismatched: usize },
+
+    #[error(transparent)]
+    NativePlan(#[from] native::NativePlanError),
+
+    #[error(transparent)]
+    NativeExtensions(#[from] crate::extensions::NativeExtensionError),
+
+    #[error("the server rejected the session")]
+    SessionRejected,
+
+    #[error(transparent)]
+    NativeClient(native::NativeClientFailure),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,7 +184,9 @@ pub struct LaunchOptions {
 
 #[cfg(any(target_os = "linux", test))]
 mod controller_setup;
+mod log_lines;
 mod monitors;
+pub mod native;
 pub use monitors::{
     BorderlessMonitor, BorderlessMonitorSnapshot, enumerate_borderless_monitors,
     selected_monitor_resolution,
@@ -186,6 +209,7 @@ pub fn launch_config_tool(_game_dir: &std::path::Path) -> Result<u32, LaunchErro
 pub struct LaunchedGame {
     pub pid: u32,
     exited: Receiver<()>,
+    exit_code: Option<Arc<OnceLock<i32>>>,
 }
 
 impl LaunchedGame {
@@ -196,9 +220,25 @@ impl LaunchedGame {
             Self {
                 pid,
                 exited: receiver,
+                exit_code: None,
             },
             exited,
         )
+    }
+
+    /// Like [`Self::pending`], for a waiter that also records the process exit code. It sets
+    /// the code before it signals the exit.
+    pub fn pending_with_exit_code(pid: u32) -> (Self, Sender<()>, Arc<OnceLock<i32>>) {
+        let (mut game, exited) = Self::pending(pid);
+        let slot = Arc::new(OnceLock::new());
+        game.exit_code = Some(Arc::clone(&slot));
+        (game, exited, slot)
+    }
+
+    /// The recorded exit code. `None` while running, after a signal, and for a launch whose
+    /// waiter records none.
+    pub fn exit_code(&self) -> Option<i32> {
+        self.exit_code.as_ref()?.get().copied()
     }
 
     /// Returns true only after the process waiter authoritatively observed exit.

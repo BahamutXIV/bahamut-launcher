@@ -71,6 +71,43 @@ On Linux, `cargo test --lib pinned_engine -- --ignored` downloads the pinned
 and unpacks successfully. This runs on any Linux CPU architecture without
 starting Wine.
 
+## Native client live check
+
+[`native_launch_live.rs`](../tests/native_launch_live.rs) is an ignored test
+that runs the launch library against a loopback server with a real native
+client and game install. It logs in, prepares a temporary `config.sys`, requires
+that the server reject a made-up token without starting anything, then requires
+a valid session verdict, `SUCCESS`, and no session ID in the process table or in
+any file under its temporary root. It then logs out and deletes `config.sys`. It
+does not run the launcher window or the shell's Play command.
+
+It writes only under `BHC_NATIVE_LIVE_ROOT`, and refuses to run unless `HOME`
+and `BAHAMUT_LAUNCHER_HOME` are directories inside it. Point `CARGO_HOME` and
+`RUSTUP_HOME` at your real toolchain when you replace `HOME`.
+
+| Variable | Value |
+|---|---|
+| `BHC_NATIVE_LIVE_ROOT` | An empty temporary directory |
+| `BHC_NATIVE_LIVE_INSTALL` | The game install, which is only read |
+| `BHC_NATIVE_LIVE_CLIENT` | The executable used as `native_client_path` |
+| `BHC_NATIVE_LIVE_AUTH_HOST`, `BHC_NATIVE_LIVE_AUTH_PORT` | `127.0.0.1` or `localhost`, and the auth port |
+| `BHC_NATIVE_LIVE_LOBBY_PORT` | The server's lobby port |
+| `BHC_NATIVE_LIVE_USERNAME`, `BHC_NATIVE_LIVE_PASSWORD` | A local test account with at least one character |
+| `BHC_NATIVE_LIVE_STAGE` | `select` or `zone` |
+
+`BHC_NATIVE_LIVE_CLIENT` can be a script that removes the two credential
+variables and then replaces itself with the client, appending timed input and
+screenshot flags to its arguments. It must keep the process ID. For `select`,
+script the client to reach character select and close from the boot screens
+without picking a character. The check requires a character list from the lobby
+and records the exit code. For `zone`, script it to enter the world and leave
+through its time limit. The check requires exit code `0`. A zone run can change
+character data on the server.
+
+```bash
+cargo test --locked --test native_launch_live -- --ignored --nocapture
+```
+
 ## Rust and NASM
 
 The checkout's `rust-toolchain.toml` pins Rust 1.95.0 with `rustfmt` and

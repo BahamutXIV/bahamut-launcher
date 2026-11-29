@@ -181,3 +181,41 @@ fn shutdown_retains_the_exit_gate_for_non_content_work() {
     state.mark_shutdown_complete();
     assert!(!state.request_shutdown(false).waiting);
 }
+
+#[test]
+fn a_native_exit_code_is_returned_once_and_cleared_by_the_next_launch() {
+    let state = GameIpcState::default();
+    let run = |code: Option<i32>| {
+        let reservation = state.begin_launch().unwrap();
+        let (game, exited, slot) = LaunchedGame::pending_with_exit_code(7);
+        reservation.complete_launch(game);
+        assert_eq!(state.take_native_exit(), None, "still running");
+        if let Some(code) = code {
+            slot.set(code).unwrap();
+        }
+        exited.send(()).unwrap();
+    };
+
+    run(Some(5));
+    // A status poll that sees the exit first does not drop the code.
+    assert!(!state.is_active());
+    assert!(state.begin_restore().is_some());
+    assert_eq!(state.take_native_exit(), Some(5));
+    assert_eq!(state.take_native_exit(), None);
+
+    run(Some(1));
+    assert_eq!(state.take_native_exit(), Some(1));
+
+    run(Some(5));
+    let reservation = state.begin_launch().unwrap();
+    assert_eq!(state.take_native_exit(), None);
+    drop(reservation);
+
+    run(None);
+    assert_eq!(state.take_native_exit(), None);
+
+    let (game, exited) = LaunchedGame::pending(8);
+    state.begin_launch().unwrap().complete_launch(game);
+    exited.send(()).unwrap();
+    assert_eq!(state.take_native_exit(), None);
+}

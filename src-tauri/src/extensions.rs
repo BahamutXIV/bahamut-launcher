@@ -76,6 +76,15 @@ fn selected_dat_roots(
     Ok(select_overlay_packages(&packages, &dat_config.packages).roots)
 }
 
+/// The native ticket's extension values for the saved selections. Unlike [`launch_artifacts`],
+/// nothing depends on the loader, the client module, or the diagnostic build.
+pub(super) fn native_launch_settings() -> Result<(ExtensionLayout, DatsConfig, &'static str), String>
+{
+    let layout = extension_layout()?;
+    let dats = DatsConfig::load().map_err(|error| error.to_string())?;
+    Ok((layout, dats, DISCORD_APPLICATION_ID))
+}
+
 pub(super) fn launch_artifacts(
     extension_config: &ExtensionsConfig,
     screenshot: &ScreenshotSettings,

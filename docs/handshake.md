@@ -16,6 +16,11 @@ Bahamut controls lobby admission and downstream server behavior.
 | Server UTC patch | Implemented; command-line and memory values are distinct. | `src/launcher/pe_patch.rs` |
 | Lobby host patch | Implemented; retail slot width and consumer unresolved. | `src/launcher/pe_patch.rs` |
 | Platform launch | Implemented. | `src/platform/windows.rs`, `src/platform/linux.rs`, `src/platform/macos.rs` |
+| Native client hand-off | Implemented. Play from the launcher window is unverified. | `src/platform/native.rs`, `src/platform/native/launch.rs` |
+
+The launch argument, PE patch, and platform launch sections apply to the retail
+client, which is the default. `client_kind = native` uses the
+[native client hand-off](#native-client-hand-off) instead.
 
 The public [client structure manifest](https://github.com/XIVLegacy/xivl-client-structs/blob/main/manifests/server_utc_paths.json)
 also distinguishes the command-line server UTC value from the patched client
@@ -195,6 +200,127 @@ helper file is missing, the launcher warns and uses the patched-copy path.
 See [Platform support](extensions.md#platform-support) for player-facing
 status and limits.
 
+## Native client hand-off
+
+With [`client_kind = native`](configuration.md#native-client-settings), Play
+starts the Bahamut native client. There is no launch argument, PE patch, loader,
+Wine, DXVK, Rosetta, `config.pad` setup, or x86 runtime check. The session token,
+profile and issuing endpoint, game directory, repair recovery, `game.ver`, and
+`config.sys` preparation steps match the retail launch, including the native
+resolution override.
+
+The launcher then runs these steps in order and stops at the first failure:
+
+1. The native file gate. Every `data/` and `client/` entry of the shipped final
+   file inventory must be a regular file of the listed length. The gate reads no
+   file content, computes no digest, and ignores every other entry, including
+   `ffxivgame.exe`. The failure reports how many files are missing or differ.
+2. The [extension values](#extension-values) and DAT roots.
+3. The executable. `native_client_path` must be absolute. When it is blank, the
+   launcher uses `bahamut-client` (`bahamut-client.exe` on Windows) in the
+   [install root](configuration.md#portable-launcher-tree). Release packages do
+   not include that file.
+4. The ticket.
+5. [Session validation](auth.md#session-validation) against the issuing
+   endpoint, immediately before the spawn. Only `401` stops Play, and the UI
+   discards the saved login. A valid or inconclusive answer continues.
+6. The spawn.
+
+### Spawn
+
+The only argument is `play`, the working directory is the game directory, and
+the launcher adds no environment variable. The ticket is written to standard
+input, which is then closed. A client that does not read it does not hang Play,
+and a failed write is not the reported error. The session ID travels only in the
+ticket. The client starts in its own process group on Linux and macOS, and
+detached in a new process group on Windows, so the launcher may close.
+
+### Launch ticket
+
+The ticket is one JSON object and a line feed, at most 65536 bytes in total.
+
+| Field | Value |
+|---|---|
+| `schema` | `1` |
+| `server.name` | The profile's display name, at most 128 bytes |
+| `server.lobby_host` | The profile host: ASCII letters, digits, `.`, `-` and `_` up to 253 bytes, or an IPv6 address |
+| `server.lobby_port` | The profile's `lobby_port`, which this launch uses |
+| `server.auth` | `kind` is `bahamut`, and `base_url` is the profile's API base, at most 512 bytes |
+| `session_id` | 56 hexadecimal digits |
+| `language`, `region` | `en-us` and `2` |
+| `install_root` | The game directory |
+| `user_root` | The retail user directory that holds `config.sys` |
+| `state_root`, `shipped_root` | The launcher's [state and install roots](configuration.md#macos-app-layout) |
+| `overlay_roots` | Enabled DAT package roots in match order, possibly empty |
+| `display.mode` | `windowed`, `borderless`, or `fullscreen` |
+| `display.borderless_monitor` | The saved monitor identity in borderless mode, at most 256 bytes, otherwise empty |
+| `extensions` | Exactly the sixteen [extension values](#extension-values) |
+
+The ticket has no other field. Paths must be absolute UTF-8 without control
+characters. A value outside a limit stops Play with the field name. The
+launcher never shortens or drops a value, so a monitor identity longer than 256
+bytes blocks a native borderless launch until another monitor is selected.
+
+The launcher authors the shared ticket vectors in
+[`tests/fixtures/launch-ticket/`](../tests/fixtures/launch-ticket/README.md).
+Clients copy them from there.
+
+### Extension values
+
+`extensions` uses the names and encodings of the retail helper environment with
+host paths. Path lists are newline-delimited in load order, switches are `true`
+or `false`, and numbers are decimal. Every name has the `BAHAMUT_RUNTIME_`
+prefix:
+
+- `ADDON_MANIFESTS`, `ADDON_CATALOG`, `ADDON_SETTINGS`, `CHAT_LOGS`,
+  `STARTUP_SCRIPT`
+- `SCREENSHOTS`, `SCREENSHOT_FORMAT`, `SCREENSHOT_HIDE_OVERLAYS`,
+  `SCREENSHOT_HOTKEY`, `SCREENSHOT_ENABLED`
+- `DISCORD_APPLICATION_ID`, `DISCORD_ENABLED`
+- `OBJECT_DISTANCE_ENABLED`, `OBJECT_DISTANCE_PERCENT`, `CAMERA_ZOOM_ENABLED`,
+  `CAMERA_ZOOM_LIMIT`
+
+DAT package roots travel only as `overlay_roots`. The ticket carries no plugin
+DLL, display, XHBar, crash log, launcher version, or server ID value. Building
+the values does not check for the loader, `bahamut.dll`, or the retail
+executable. A path that is not UTF-8 or holds a line break stops Play.
+
+### Readiness
+
+Standard output and standard error share one file,
+`<state-root>/logs/client/bahamut-client.log`, readable only by the user on
+Linux and macOS. Each launch moves the previous log to
+`bahamut-client.previous.log`. The first line that starts with `SUCCESS` or
+`ERROR` is the readiness result, with a 90-second deadline.
+
+- `SUCCESS pid=<pid> ready_signal` means the launch succeeded. With
+  `close_on_game_start = true` the launcher then closes.
+- `ERROR <code> <detail>` fails the launch.
+- An exit before either line fails the launch.
+- At the deadline the launcher ends the client and fails the launch.
+
+A failure reports the `ERROR` detail or the end of the log, with the session ID
+redacted. The `ERROR` code decides the message. An exit without a readiness
+line uses the exit code:
+
+| `ERROR` code | Exit code without a line | Launcher message |
+|---|---|---|
+| `InvalidHandoff` | `2` | Preparation failure |
+| `ClientCheckFailed`, `InstallGateFailed` | `3` | Game file checks failed, with Repair Install |
+| `StartupScriptRejected` | `4` | Extension failure |
+| Any other | Any other | General launch failure |
+
+Repair Install restores managed game files. It does not change `config.sys`, so
+it cannot fix a client check that fails on that file.
+
+### Exit codes
+
+The waiter records the exit code after `SUCCESS`, and logs the redacted end of
+the client log when it is not zero. Exit code `5` means the lobby rejected the
+session. The launcher then discards the saved login and asks the user to log in
+again. It can act only while it stays open, with
+`close_on_game_start = false`.
+
 ## Authentication and server profile
 
 [Authentication](auth.md) defines registration, login, session validation, and
@@ -202,6 +328,8 @@ logout. Pasting a developer token bypasses HTTP auth for local launch tests;
 this is not retail behavior.
 
 The active profile and lobby host come from `config/bahamut.ini`. Only the
-lobby host reaches the game through the PE patch. Auth ports, lobby ports,
-and downstream service routing are not written into the client. See
+lobby host reaches the retail game, through the PE patch. Auth ports, lobby
+ports, and downstream service routing are not written into the retail client.
+The [native ticket](#launch-ticket) also carries the lobby port and the auth API
+base. See
 [Configuration](configuration.md) for the profile schema.

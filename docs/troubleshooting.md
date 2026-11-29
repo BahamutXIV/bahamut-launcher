@@ -279,6 +279,35 @@ revisions and package hashes before attributing a difference to injection.
 Wine stability patches apply only to Wine; applying them on Windows to suppress
 an assertion does not establish its cause.
 
+### Native client does not start
+
+These apply with `client_kind = native`. The client's output is in
+`<state-root>/logs/client/bahamut-client.log`. The launcher log records why Play
+failed. Review both for local paths before sharing them.
+
+- The native client was not found: the launcher package does not include it. Set
+  `native_client_path` to an absolute path, or choose Retail under Settings >
+  General > Game Client.
+- The game files did not pass the checks: run [Repair Install](#repair-install).
+  If the problem remains, read the client's `ERROR` line in its log. Repair does
+  not change `config.sys`, and a client check can fail on that file or on its
+  window size.
+- Preparation failed with a ticket field name: correct that setting. A
+  borderless monitor identity longer than 256 bytes needs another monitor
+  selection.
+- The session is no longer valid, or the server rejected it: log in again. The
+  launcher can report a rejection that happens after the client is ready only
+  with `close_on_game_start = false`.
+
+A client window that closes before a world is shown, including through Quit on
+the title screen, ends the client with exit code `1`. The launcher log then
+records `native client exited with an error`. After a successful launch, that
+entry for such a close does not mean that Play failed.
+
+The exit codes and readiness lines are in the
+[native client hand-off](handshake.md#native-client-hand-off). The Wine and
+extension logs below belong to the retail client.
+
 ### Wine runtime and exit logs
 
 Linux chooses the `BAHAMUT_WINE` file when set, otherwise managed Wine on

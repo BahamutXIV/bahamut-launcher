@@ -8,7 +8,9 @@ pub(crate) mod settings;
 pub(crate) mod support;
 pub(crate) mod window;
 
-pub(crate) use auth::{game_status, launch_game, login, logout, register, validate_session};
+pub(crate) use auth::{
+    game_status, launch_game, login, logout, register, take_native_exit, validate_session,
+};
 pub(crate) use extensions::{
     get_camera_zoom_selection, get_extension_inventory, get_object_distance_selection,
     open_extension_folder, reorder_dat_package, set_addon_enabled, set_camera_zoom_selection,
@@ -29,10 +31,10 @@ pub(crate) use repair::{
     start_game_repair,
 };
 pub(crate) use settings::{
-    config_tool_supported, get_borderless_monitors, get_game_settings, get_launcher_behavior,
-    get_server_settings, launch_config_tool, save_server_profile, set_borderless_monitor,
-    set_close_on_game_start, set_game_settings, set_native_resolution_override,
-    set_selected_server,
+    config_tool_supported, get_borderless_monitors, get_client_kind, get_game_settings,
+    get_launcher_behavior, get_server_settings, launch_config_tool, save_server_profile,
+    set_borderless_monitor, set_client_kind, set_close_on_game_start, set_game_settings,
+    set_native_resolution_override, set_selected_server,
 };
 pub(crate) use support::{
     create_backup, get_launcher_log, open_external, open_launcher_log, record_ui_failure,
