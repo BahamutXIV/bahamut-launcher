@@ -1367,6 +1367,11 @@ int wmain(int argc, wchar_t** argv)
         {
             return postCreateFailure("TargetAffinitySetFailed");
         }
+        // The test stub has no affinity reset to skip.
+        if (!options.testStub && !ApplyImagePatches(state.process, options.clientPath, { ImagePatch{ bahamut_loader::kAffinityResetSkipRva, { std::begin(bahamut_loader::kAffinityResetSkipBytes), std::end(bahamut_loader::kAffinityResetSkipBytes) } } }))
+        {
+            return postCreateFailure("PatchApplyFailed");
+        }
 
         if (options.fault == L"post-create-exception")
         {

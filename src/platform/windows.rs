@@ -30,7 +30,7 @@ use crate::extensions::{
     HelperErrorCode, HelperFailure, HelperInvocation, parse_helper_output, plan_extension_launch,
 };
 use crate::launcher::launch_args::build_launch_argument;
-use crate::launcher::pe_patch::{PePatch, plan_contract_patches};
+use crate::launcher::pe_patch::{PePatch, affinity_reset_skip_patch, plan_contract_patches};
 
 use super::{LaunchError, LaunchedGame};
 
@@ -146,8 +146,13 @@ pub fn launch_game(
 
     // After creation, either resume or terminate the process. A successful
     // launch retains the process handle until the client exits.
+    // The client would otherwise widen its own affinity past the cap.
+    let mut process_patches = Vec::from(patches);
+    process_patches.push(affinity_reset_skip_patch());
     let result = cap_game_process_affinity(proc_info.hProcess)
-        .and_then(|()| apply_patches_in_process(proc_info.hProcess, proc_info.hThread, &patches))
+        .and_then(|()| {
+            apply_patches_in_process(proc_info.hProcess, proc_info.hThread, &process_patches)
+        })
         .and_then(|()| {
             resume_main_thread(proc_info.hThread)?;
             Ok(proc_info.dwProcessId)

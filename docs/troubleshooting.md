@@ -269,8 +269,11 @@ records the process result, not why the failing instruction failed.
 
 The supported 1.23b client can assert in `ThreadManager::CreateEffectThread_`
 with 16 or more logical processors in its CPU mask. Windows launch paths limit
-the game to 15 allowed logical processors before resuming it. This addresses
-that specific assertion, not every crash.
+the game to 15 allowed logical processors before resuming it. The client's
+startup code then asks Windows for all 32 processors, which Windows grants
+only when at least 32 exist. The same launch paths write `EB 0D` at RVA
+`0x3698` in process memory to skip that request, so the limit holds. This
+addresses that specific assertion, not every crash.
 
 For developer comparisons, use the complete regular Windows package. The
 `diagnostic-no-injection` feature uses a separate direct-launch transaction

@@ -81,7 +81,8 @@ rejection, skew in client numbers, or all lobby behavior.
 ## Windows launch
 
 With the client module disabled, the launcher creates `ffxivgame.exe`
-suspended, resolves its image base, writes and reads back both patches, then
+suspended, resolves its image base, writes and reads back both patches and
+the [affinity-reset skip](troubleshooting.md#game-closes-after-play), then
 resumes the primary thread.
 
 With the module enabled, the packaged x86 helper manages the suspended launch:
