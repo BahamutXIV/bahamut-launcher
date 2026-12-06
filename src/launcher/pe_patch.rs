@@ -10,6 +10,9 @@
 //! - `LOBBY_HOST_NAME` at RVA `0xB90110`, `0x14` bytes: NUL-terminated
 //!   lobby host name; total bytes including the NUL must fit the slot.
 //!
+//! The affinity-reset skip keeps the 15-processor cap in force; it is a
+//! stability patch for the capped launch paths, not a handshake contract.
+//!
 //! The three Wine stability patches (assert-log forwarder, null-this
 //! guard, null-member8 NOP) are planned here too, but they are
 //! behaviour changes against the client image rather than part of the
@@ -90,6 +93,23 @@ pub fn plan_contract_patches(lobby_host: &str) -> Result<[PePatch; 2], PePatchEr
     let encryption = encryption_time_patch();
     let host = lobby_host_patch(lobby_host)?;
     Ok([encryption, host])
+}
+
+/// RVA of `SetProcessAffinityMask(GetCurrentProcess(), 0xFFFFFFFF)` in the client's `WinMain`.
+///
+/// The request is valid only with 32 or more logical processors, where it
+/// discards the launcher's 15-processor cap; see `docs/troubleshooting.md`.
+pub const AFFINITY_RESET_SKIP_RVA: u32 = 0x0000_3698;
+
+/// `jmp short +0x0D`: skips the whole 15-byte push/call sequence, so the stack stays balanced.
+pub const AFFINITY_RESET_SKIP_BYTES: [u8; 2] = [0xEB, 0x0D];
+
+/// Patch for the Windows direct launch; the x86 loader writes the same bytes itself.
+pub fn affinity_reset_skip_patch() -> PePatch {
+    PePatch {
+        rva: AFFINITY_RESET_SKIP_RVA,
+        bytes: AFFINITY_RESET_SKIP_BYTES.to_vec(),
+    }
 }
 
 // Wine-path stability patches.
@@ -246,6 +266,16 @@ mod tests {
     fn plan_contract_patches_propagates_host_errors() {
         let err = plan_contract_patches("a".repeat(50).as_str()).unwrap_err();
         assert!(matches!(err, PePatchError::LobbyHostTooLong { .. }));
+    }
+
+    #[test]
+    fn affinity_reset_skip_lands_on_the_next_instruction() {
+        let patch = affinity_reset_skip_patch();
+        assert_eq!(patch.rva, 0x3698);
+        assert_eq!(patch.bytes, [0xEB, 0x0D]);
+        // push imm8, call [abs], push eax, call [abs] = 2 + 6 + 1 + 6 bytes.
+        let skipped = 2 + 6 + 1 + 6;
+        assert_eq!(patch.bytes.len() + usize::from(patch.bytes[1]), skipped);
     }
 
     #[test]
