@@ -11,7 +11,7 @@ Launcher for the BahamutXIV Final Fantasy XIV 1.23b emulation server.
 <p align="center">
 <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 <a href="https://github.com/BahamutXIV/bahamut-launcher/actions/workflows/ci.yml"><img src="https://github.com/BahamutXIV/bahamut-launcher/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
-<a href="https://discord.gg/PxK5RJYQjm"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Join Discord"></a>
+<a href="https://discord.gg/eH7mw8JsAu"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Join Discord"></a>
 </p>
 
 ## Install

@@ -13,7 +13,7 @@ Choose the problem you are seeing:
 - [The controller is not detected in Gaming Mode](#controller-not-detected-in-gaming-mode)
 
 For setup, see [Getting started](getting-started.md). For help, use the
-[Bahamut Discord](https://discord.gg/PxK5RJYQjm). Build and test instructions
+[Bahamut Discord](https://discord.gg/eH7mw8JsAu). Build and test instructions
 are in [Development](development.md).
 
 ## Launcher logs
@@ -250,7 +250,7 @@ When the game crashes, the client module usually writes a crash log to
 `<state-root>/logs/crashes/` named `game-<UTC time>-<process id>.log`. A
 launcher crash writes `launcher-<UTC time>-<process id>.log` there instead.
 These files stay on your computer; nothing is uploaded. Attach the newest
-`.log` to your report in the [Bahamut Discord](https://discord.gg/PxK5RJYQjm),
+`.log` to your report in the [Bahamut Discord](https://discord.gg/eH7mw8JsAu),
 with the launcher version. A game crash log holds the error, registers,
 candidate code addresses from the stack and the loaded module list; some
 crashes end the game before any log is written.
