@@ -214,7 +214,7 @@ fn home_presentations_keep_the_account_card_stable() {
 #[test]
 fn external_link_allowlist_has_launcher_targets() {
     assert!(EXTERNAL_LINKS.contains(&("github", "https://github.com/BahamutXIV/bahamut")));
-    assert!(EXTERNAL_LINKS.contains(&("discord", "https://discord.gg/PxK5RJYQjm")));
+    assert!(EXTERNAL_LINKS.contains(&("discord", "https://discord.gg/eH7mw8JsAu")));
     assert!(EXTERNAL_LINKS.contains(&("youtube", "https://www.youtube.com/@Aeshur")));
     assert!(EXTERNAL_LINKS.contains(&("wiki", "https://bahamut.miraheze.org/wiki/Main_Page")));
     assert!(open_external("website".into()).is_err());

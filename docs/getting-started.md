@@ -174,7 +174,7 @@ beside the downloads on the releases page.
 ## Support
 
 Check [Troubleshooting](https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/troubleshooting.md), ask in the
-[Bahamut Discord](https://discord.gg/PxK5RJYQjm), or report a reproducible
+[Bahamut Discord](https://discord.gg/eH7mw8JsAu), or report a reproducible
 launcher bug in the [issue tracker](https://github.com/BahamutXIV/bahamut-launcher/issues).
 
 Include the launcher version, operating system, steps to reproduce the
