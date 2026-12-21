@@ -41,6 +41,15 @@ governs use of these materials.
 
 ## Third-party notices
 
+### macOS runtime downloads
+
+On macOS the launcher downloads the Sikarugir Wine engine and wrapper libraries
+on first game launch. They are not part of this repository or its release
+archives, and their components keep their own licenses. The wrapper libraries
+are republished from
+[Sikarugir-App/Template](https://github.com/Sikarugir-App/Template) on the
+[BahamutXIV fork](https://github.com/BahamutXIV/Sikarugir-Template/releases).
+
 ### Bundled fonts and native libraries
 
 The self-hosted fonts retain their SIL Open Font License 1.1 notices:
