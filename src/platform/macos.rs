@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::runtime_archive::{
-    MACOS_ENGINE_WS12_23_7_1_4, MACOS_WRAPPER_1_0_11, RuntimeArchivePin, download_verified,
+    MACOS_ENGINE_WS12_23_7_1_4, MACOS_WRAPPER_1_0_31, RuntimeArchivePin, download_verified,
 };
 use crate::config;
 use crate::extensions::{
@@ -25,7 +25,9 @@ use crate::platform::wine::{
 };
 use crate::platform::{ExtensionArtifacts, LaunchError, LaunchOptions, LaunchedGame};
 
-const WRAPPER_VERSION: &str = "1.0.11";
+const WRAPPER_VERSION: &str = "1.0.31";
+// Installed wrappers that are kept rather than replaced.
+const COMPATIBLE_WRAPPER_VERSIONS: &[&str] = &[WRAPPER_VERSION, "1.0.11"];
 // WineCX 23.7.1 rather than 24.0.7 or an upstream-based build: CX 24's mac
 // driver fails to initialize on macOS 27, unpatched wined3d-GL engines render
 // this title too slowly to play, and DXVK is blocked on macOS (winevulkan
@@ -221,7 +223,7 @@ fn ensure_rosetta_available() -> Result<(), LaunchError> {
 /// been verified and extracted into staging.
 fn ensure_runtime_downloaded() -> Result<(), LaunchError> {
     let root = runtime_root()?;
-    ensure_runtime_components_at(&root, MACOS_WRAPPER_1_0_11, MACOS_ENGINE_WS12_23_7_1_4)?;
+    ensure_runtime_components_at(&root, MACOS_WRAPPER_1_0_31, MACOS_ENGINE_WS12_23_7_1_4)?;
 
     let wine = root.join("wswine.bundle/bin/wine");
     let engine_marker = root.join("engine-version");
@@ -262,12 +264,12 @@ fn ensure_runtime_components_at(
     let install_wrapper = install_needed(
         frameworks.exists(),
         fs::read_to_string(&wrapper_marker).ok().as_deref(),
-        WRAPPER_VERSION,
+        COMPATIBLE_WRAPPER_VERSIONS,
     );
     let install_engine = install_needed(
         wine.exists(),
         fs::read_to_string(&engine_marker).ok().as_deref(),
-        ENGINE_NAME,
+        &[ENGINE_NAME],
     );
     if !install_wrapper && !install_engine {
         return Ok(());
@@ -292,6 +294,7 @@ fn ensure_runtime_components_at(
                 src.display()
             )));
         }
+        use_bundled_moltenvk(&src)?;
         Some(src)
     } else {
         None
@@ -321,7 +324,9 @@ fn ensure_runtime_components_at(
     fs::create_dir_all(root)
         .map_err(|e| mac_err(format!("creating runtime dir {}: {e}", root.display())))?;
 
+    // A marker is absent while its component is being replaced, so a partial copy is retried.
     if let Some(src) = staged_frameworks {
+        remove_marker(&wrapper_marker)?;
         if frameworks.exists() {
             fs::remove_dir_all(&frameworks)
                 .map_err(|e| mac_err(format!("removing stale {}: {e}", frameworks.display())))?;
@@ -333,6 +338,7 @@ fn ensure_runtime_components_at(
     }
 
     if let Some(src) = staged_engine {
+        remove_marker(&engine_marker)?;
         if wswine_bundle.exists() {
             fs::remove_dir_all(&wswine_bundle)
                 .map_err(|e| mac_err(format!("removing stale {}: {e}", wswine_bundle.display())))?;
@@ -346,8 +352,29 @@ fn ensure_runtime_components_at(
     Ok(())
 }
 
-fn install_needed(present: bool, marker: Option<&str>, want: &str) -> bool {
-    !present || marker.is_none_or(|m| m.trim() != want)
+fn install_needed(present: bool, marker: Option<&str>, accepted: &[&str]) -> bool {
+    !present || marker.is_none_or(|m| !accepted.contains(&m.trim()))
+}
+
+fn remove_marker(marker: &Path) -> Result<(), LaunchError> {
+    match fs::remove_file(marker) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(mac_err(format!("removing {}: {e}", marker.display())))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Since wrapper 1.0.30, `libMoltenVK.dylib` links to the Vulkan loader, which finds no driver
+/// without the wrapper's ICD manifest. Wine loads that name, so point it at the driver itself.
+fn use_bundled_moltenvk(frameworks: &Path) -> Result<(), LaunchError> {
+    if !frameworks.join("libMVK.dylib").is_file() {
+        return Ok(());
+    }
+    let link = frameworks.join("libMoltenVK.dylib");
+    fs::remove_file(&link)
+        .and_then(|()| std::os::unix::fs::symlink("libMVK.dylib", &link))
+        .map_err(|e| mac_err(format!("linking {}: {e}", link.display())))
 }
 
 fn extract_tar_xz(archive: &Path, dst: &Path) -> Result<(), LaunchError> {
@@ -433,6 +460,9 @@ mod tests {
         let frameworks = wrapper.join("Contents/Frameworks");
         fs::create_dir_all(&frameworks).unwrap();
         fs::write(frameworks.join("new-runtime.txt"), b"new wrapper").unwrap();
+        fs::write(frameworks.join("libMVK.dylib"), b"driver").unwrap();
+        fs::write(frameworks.join("libvulkan.1.dylib"), b"loader").unwrap();
+        symlink("libvulkan.1.dylib", frameworks.join("libMoltenVK.dylib")).unwrap();
         let archive = temp.path().join("wrapper.tar.xz");
         let status = Command::new("tar")
             .arg("-cJf")
@@ -618,20 +648,102 @@ mod tests {
 
     #[test]
     fn install_needed_quadrants() {
-        assert!(install_needed(false, None, ENGINE_NAME));
-        assert!(install_needed(false, Some(ENGINE_NAME), ENGINE_NAME));
-        assert!(!install_needed(true, Some(ENGINE_NAME), ENGINE_NAME));
+        let accepted = &[ENGINE_NAME];
+        assert!(install_needed(false, None, accepted));
+        assert!(install_needed(false, Some(ENGINE_NAME), accepted));
+        assert!(!install_needed(true, Some(ENGINE_NAME), accepted));
         assert!(!install_needed(
             true,
             Some(&format!("{ENGINE_NAME}\n")),
-            ENGINE_NAME
+            accepted
         ));
-        assert!(install_needed(true, None, ENGINE_NAME));
-        assert!(install_needed(
-            true,
-            Some("WS12WineCX24.0.7_7"),
-            ENGINE_NAME
-        ));
+        assert!(install_needed(true, None, accepted));
+        assert!(install_needed(true, Some("WS12WineCX24.0.7_7"), accepted));
+    }
+
+    #[test]
+    fn installed_1_0_11_wrapper_is_kept_without_a_download() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("runtime");
+        create_old_runtime(&root);
+        fs::write(root.join("wrapper-version"), "1.0.11").unwrap();
+        fs::write(root.join("engine-version"), ENGINE_NAME).unwrap();
+        let unreachable = test_pin("unreachable", "http://example.invalid/", 1, "0");
+
+        ensure_runtime_components_at(&root, unreachable, unreachable).unwrap();
+
+        assert!(root.join("Frameworks/old-runtime.txt").exists());
+        assert_eq!(
+            fs::read_to_string(root.join("wrapper-version")).unwrap(),
+            "1.0.11"
+        );
+    }
+
+    #[test]
+    fn installed_wrapper_loads_the_bundled_moltenvk_driver() {
+        let server = MockServer::start();
+        let wrapper_bytes = wrapper_archive();
+        server.mock(|when, then| {
+            when.method(GET).path("/wrapper");
+            then.status(200).body(wrapper_bytes.as_slice());
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("runtime");
+        create_old_runtime(&root);
+        fs::write(root.join("engine-version"), ENGINE_NAME).unwrap();
+
+        ensure_runtime_components_at(
+            &root,
+            test_pin(
+                "test wrapper",
+                &server.url("/wrapper"),
+                wrapper_bytes.len() as u64,
+                &format!("{:x}", Sha256::digest(&wrapper_bytes)),
+            ),
+            test_pin("test engine", "http://example.invalid/", 1, "0"),
+        )
+        .unwrap();
+
+        assert_eq!(
+            fs::read_link(root.join("Frameworks/libMoltenVK.dylib")).unwrap(),
+            Path::new("libMVK.dylib")
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("wrapper-version")).unwrap(),
+            WRAPPER_VERSION
+        );
+    }
+
+    #[test]
+    fn interrupted_wrapper_copy_leaves_no_marker() {
+        let server = MockServer::start();
+        let wrapper_bytes = wrapper_archive();
+        server.mock(|when, then| {
+            when.method(GET).path("/wrapper");
+            then.status(200).body(wrapper_bytes.as_slice());
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("runtime");
+        create_old_runtime(&root);
+        fs::write(root.join("engine-version"), ENGINE_NAME).unwrap();
+        fs::write(root.join("wrapper-version"), WRAPPER_VERSION).unwrap();
+        fs::remove_dir_all(root.join("Frameworks")).unwrap();
+        // A dangling link where the directory belongs makes the copy fail.
+        symlink("missing/Frameworks", root.join("Frameworks")).unwrap();
+
+        ensure_runtime_components_at(
+            &root,
+            test_pin(
+                "test wrapper",
+                &server.url("/wrapper"),
+                wrapper_bytes.len() as u64,
+                &format!("{:x}", Sha256::digest(&wrapper_bytes)),
+            ),
+            test_pin("test engine", "http://example.invalid/", 1, "0"),
+        )
+        .unwrap_err();
+
+        assert!(!root.join("wrapper-version").exists());
     }
 
     #[test]

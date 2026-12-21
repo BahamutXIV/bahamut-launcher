@@ -14,22 +14,23 @@ pub(super) struct RuntimeArchivePin {
     pub(super) sha256: &'static str,
 }
 
-// GitHub Releases API `digest` and `size` for asset #376627659:
-// https://api.github.com/repos/Sikarugir-App/Template/releases/assets/376627659
+// `Contents/Frameworks` of Sikarugir-App/Template's Template-1.0.31.tar.xz
+// (sha256 39f8d3ee1bfbb6f106cddef7a6106159b49d4ac5427e7f138f1284e7091a81f5),
+// republished unchanged on the BahamutXIV fork because upstream removes old assets.
 #[cfg(any(target_os = "macos", test))]
-pub(super) const MACOS_WRAPPER_1_0_11: RuntimeArchivePin = RuntimeArchivePin {
-    name: "Sikarugir wrapper 1.0.11",
-    url: "https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz",
-    size: 84_533_420,
-    sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a",
+pub(super) const MACOS_WRAPPER_1_0_31: RuntimeArchivePin = RuntimeArchivePin {
+    name: "Sikarugir wrapper 1.0.31",
+    url: "https://github.com/BahamutXIV/Sikarugir-Template/releases/download/wrapper-1.0.31/Template-1.0.31-frameworks.tar.xz",
+    size: 53_814_640,
+    sha256: "fb779fe7128d3f65300141a209b651590f6a18b132445e740d3ef710f47f43e4",
 };
 
-// GitHub Releases API `digest` and `size` for asset #387912714:
-// https://api.github.com/repos/Sikarugir-App/Engines/releases/assets/387912714
+// Sikarugir-App/Engines' WS12WineCX23.7.1_4.tar.xz, republished byte for byte on the
+// BahamutXIV fork.
 #[cfg(any(target_os = "macos", test))]
 pub(super) const MACOS_ENGINE_WS12_23_7_1_4: RuntimeArchivePin = RuntimeArchivePin {
     name: "Sikarugir Wine engine WS12WineCX23.7.1_4",
-    url: "https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineCX23.7.1_4.tar.xz",
+    url: "https://github.com/BahamutXIV/Sikarugir-Engines/releases/download/engine-WS12WineCX23.7.1_4/WS12WineCX23.7.1_4.tar.xz",
     size: 173_886_736,
     sha256: "f1519042639f37ef20240d5f5a90911568b48bec4816ee1c6e1c44a33c69b64c",
 };
@@ -161,7 +162,7 @@ mod tests {
     #[test]
     fn published_runtime_pins_have_sha256_and_bounded_sizes() {
         for pin in [
-            MACOS_WRAPPER_1_0_11,
+            MACOS_WRAPPER_1_0_31,
             MACOS_ENGINE_WS12_23_7_1_4,
             LINUX_DXVK_3_0,
             LINUX_WINE_11_18_WOW64,
@@ -169,6 +170,30 @@ mod tests {
             assert_eq!(pin.sha256.len(), 64, "{}", pin.name);
             assert!(pin.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
             assert!(pin.size > 0, "{}", pin.name);
+        }
+    }
+
+    #[test]
+    #[ignore = "requests every pinned archive from its release host"]
+    fn published_runtime_pins_resolve() {
+        let client = reqwest::blocking::Client::new();
+        for pin in [
+            MACOS_WRAPPER_1_0_31,
+            MACOS_ENGINE_WS12_23_7_1_4,
+            LINUX_DXVK_3_0,
+            LINUX_WINE_11_18_WOW64,
+        ] {
+            let response = client.head(pin.url).send().unwrap();
+            assert!(
+                response.status().is_success(),
+                "{}: {}",
+                pin.name,
+                response.status()
+            );
+            let length = response.headers()[reqwest::header::CONTENT_LENGTH]
+                .to_str()
+                .unwrap();
+            assert_eq!(length, pin.size.to_string(), "{}", pin.name);
         }
     }
 

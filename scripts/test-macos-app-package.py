@@ -193,6 +193,7 @@ class AppBundleTests(unittest.TestCase):
         self.assertEqual(self.plist_value("CFBundleName"), self.tauri["productName"])
         self.assertEqual(self.plist_value("CFBundleShortVersionString"), VERSION)
         self.assertEqual(self.plist_value("CFBundleVersion"), VERSION)
+        self.assertEqual(self.plist_value("LSMinimumSystemVersion"), "14.0")
 
     def test_staged_link_or_special_file_is_rejected(self):
         cases = [

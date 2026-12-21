@@ -338,8 +338,12 @@ The macOS wrapper and Wine engine downloads, and the Linux DXVK download, must
 match the size and SHA-256 pinned in
 [`runtime_archive.rs`](../src/platform/runtime_archive.rs) before extraction.
 A verification failure leaves installed runtime components unchanged. Check
-the named download in the launcher log, resolve the failure, and retry. Linux
-keeps its `wined3d` fallback, and reuses only DXVK caches from verified downloads.
+the named download in the launcher log, resolve the failure, and retry. macOS
+downloads the
+[wrapper libraries](https://github.com/BahamutXIV/Sikarugir-Template/releases)
+and [Wine engine](https://github.com/BahamutXIV/Sikarugir-Engines/releases)
+from the BahamutXIV forks and keeps an installed 1.0.11 wrapper. Linux keeps its
+`wined3d` fallback, and reuses only DXVK caches from verified downloads.
 
 ### Wine engine download
 

@@ -29,7 +29,7 @@ and game.
   The Linux archive requires glibc 2.35 or newer, WebKitGTK 4.1, and GTK 3. Run the
   extracted tar.gz in place or install it with an application menu entry.
   Wine downloads on first game launch.
-- **macOS, Apple Silicon or Intel:** a universal app with Wine downloaded on
+- **macOS 14 or newer, Apple Silicon or Intel:** a universal app with Wine downloaded on
   first game launch. Apple Silicon also needs Rosetta 2 for Wine.
 
 macOS game launch and client extensions remain unverified against a live client.
