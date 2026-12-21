@@ -45,10 +45,15 @@ governs use of these materials.
 
 On macOS the launcher downloads the Sikarugir Wine engine and wrapper libraries
 on first game launch. They are not part of this repository or its release
-archives, and their components keep their own licenses. The wrapper libraries
-are republished from
-[Sikarugir-App/Template](https://github.com/Sikarugir-App/Template) on the
-[BahamutXIV fork](https://github.com/BahamutXIV/Sikarugir-Template/releases).
+archives, and their components keep their own licenses. Both are republished on
+BahamutXIV forks:
+
+- wrapper libraries from
+  [Sikarugir-App/Template](https://github.com/Sikarugir-App/Template) on
+  [BahamutXIV/Sikarugir-Template](https://github.com/BahamutXIV/Sikarugir-Template/releases)
+- the Wine engine from
+  [Sikarugir-App/Engines](https://github.com/Sikarugir-App/Engines) on
+  [BahamutXIV/Sikarugir-Engines](https://github.com/BahamutXIV/Sikarugir-Engines/releases)
 
 ### Bundled fonts and native libraries
 

@@ -43,7 +43,7 @@ If installation fails, see [Install failures](https://github.com/BahamutXIV/baha
 |---|---|
 | Windows x86_64 | WebView2 Runtime and x86 Microsoft Visual C++ Runtime. The launcher installs missing runtimes when needed. |
 | Linux x86_64 | WebKitGTK 4.1, GTK 3, and glibc 2.35 or newer. The tar.gz does not bundle system libraries. The first game launch downloads Wine; see [Linux Wine engine](https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/configuration.md#linux-wine-engine). |
-| macOS, Apple Silicon or Intel | Universal `Bahamut Launcher.app`, supplied as a ZIP. Sikarugir Wine downloads on first game launch. Apple Silicon needs Rosetta 2 for Wine. |
+| macOS 14 or newer, Apple Silicon or Intel | Universal `Bahamut Launcher.app`, supplied as a ZIP. Sikarugir Wine downloads on first game launch. Apple Silicon needs Rosetta 2 for Wine. |
 
 SteamOS and Steam Deck use the [Flatpak package](https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/flatpak.md), the `linux-flatpak.zip` download.
 macOS game launch and client extensions remain unverified against a live client.

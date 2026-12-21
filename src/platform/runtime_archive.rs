@@ -25,12 +25,12 @@ pub(super) const MACOS_WRAPPER_1_0_31: RuntimeArchivePin = RuntimeArchivePin {
     sha256: "fb779fe7128d3f65300141a209b651590f6a18b132445e740d3ef710f47f43e4",
 };
 
-// GitHub Releases API `digest` and `size` for asset #387912714:
-// https://api.github.com/repos/Sikarugir-App/Engines/releases/assets/387912714
+// Sikarugir-App/Engines' WS12WineCX23.7.1_4.tar.xz, republished byte for byte on the
+// BahamutXIV fork.
 #[cfg(any(target_os = "macos", test))]
 pub(super) const MACOS_ENGINE_WS12_23_7_1_4: RuntimeArchivePin = RuntimeArchivePin {
     name: "Sikarugir Wine engine WS12WineCX23.7.1_4",
-    url: "https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineCX23.7.1_4.tar.xz",
+    url: "https://github.com/BahamutXIV/Sikarugir-Engines/releases/download/engine-WS12WineCX23.7.1_4/WS12WineCX23.7.1_4.tar.xz",
     size: 173_886_736,
     sha256: "f1519042639f37ef20240d5f5a90911568b48bec4816ee1c6e1c44a33c69b64c",
 };

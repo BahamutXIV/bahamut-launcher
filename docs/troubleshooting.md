@@ -339,11 +339,11 @@ match the size and SHA-256 pinned in
 [`runtime_archive.rs`](../src/platform/runtime_archive.rs) before extraction.
 A verification failure leaves installed runtime components unchanged. Check
 the named download in the launcher log, resolve the failure, and retry. macOS
-downloads the wrapper libraries from the
-[BahamutXIV Sikarugir fork](https://github.com/BahamutXIV/Sikarugir-Template/releases)
-and keeps an installed 1.0.11 wrapper. The 1.0.31
-wrapper libraries are built for macOS 14. Linux
-keeps its `wined3d` fallback, and reuses only DXVK caches from verified downloads.
+downloads the
+[wrapper libraries](https://github.com/BahamutXIV/Sikarugir-Template/releases)
+and [Wine engine](https://github.com/BahamutXIV/Sikarugir-Engines/releases)
+from the BahamutXIV forks and keeps an installed 1.0.11 wrapper. Linux keeps its
+`wined3d` fallback, and reuses only DXVK caches from verified downloads.
 
 ### Wine engine download
 
