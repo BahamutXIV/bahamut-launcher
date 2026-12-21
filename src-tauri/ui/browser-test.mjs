@@ -481,6 +481,12 @@ function evaluateScript() {
       if (command === 'detect_game_install_command') return { detected: state.installPath || 'C:/game', source: 'preferences' };
       if (command === 'config_tool_supported') return state.configToolSupported !== false;
       if (command === 'get_launcher_behavior') return { ...state.launcherBehavior };
+      if (command === 'get_client_kind') return state.clientKind || 'retail';
+      if (command === 'set_client_kind') {
+        state.clientKind = args.clientKind;
+        return state.clientKind;
+      }
+      if (command === 'take_native_exit') return null;
       if (command === 'get_pad_setup') return { ...state.padSetup };
       if (command === 'set_pad_setup') {
         if (!state.padSetup.supported) throw new Error('Gamepad setup is available only on Linux.');
@@ -1942,13 +1948,13 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     const generalLabels = generalCards.map(card => [...card.querySelectorAll('.settings-label')].map(label => label.textContent).join(','));
     const cardBindings = cards => cards.map(card => [...card.querySelectorAll('.settings-field')].map(field => {
       const label = field.querySelector('.settings-label').textContent;
-      const control = field.querySelector('[data-game-setting-choice],[data-game-setting],[data-launcher-setting-choice],[data-object-distance-selection],[data-camera-zoom-selection],#borderless-monitor');
-      const binding = control.dataset.gameSettingChoice || control.dataset.gameSetting || control.dataset.launcherSettingChoice || (control.hasAttribute('data-object-distance-selection') ? 'object-distance' : '') || (control.hasAttribute('data-camera-zoom-selection') ? 'camera-zoom' : '');
-      return label + ':' + (binding ? (control.dataset.launcherSettingChoice ? 'launcher.' + binding : binding) : 'monitor.selected');
+      const control = field.querySelector('[data-game-setting-choice],[data-game-setting],[data-launcher-setting-choice],[data-client-kind-choice],[data-object-distance-selection],[data-camera-zoom-selection],#borderless-monitor');
+      const binding = control.dataset.gameSettingChoice || control.dataset.gameSetting || control.dataset.launcherSettingChoice || (control.hasAttribute('data-client-kind-choice') ? 'client_kind' : '') || (control.hasAttribute('data-object-distance-selection') ? 'object-distance' : '') || (control.hasAttribute('data-camera-zoom-selection') ? 'camera-zoom' : '');
+      return label + ':' + (binding ? (control.dataset.launcherSettingChoice || control.dataset.clientKindChoice ? 'launcher.' + binding : binding) : 'monitor.selected');
     }).join(','));
     const generalBindings = cardBindings(generalCards);
-    if (generalCards.length !== 2 || generalLabels.join('|') !== 'Close Launcher on Game Start,Hardware Mouse,Sound,Always Play Sound|Display Mode,Borderless Monitor,Window Resolution,Native Resolution Override') throw new Error('General settings did not use the intended row order: ' + generalLabels.join('|'));
-    if (generalBindings.join('|') !== 'Close Launcher on Game Start:launcher.close_on_game_start,Hardware Mouse:graphics.hardware_mouse,Sound:audio.enabled,Always Play Sound:audio.play_in_background|Display Mode:display_mode,Borderless Monitor:monitor.selected,Window Resolution:resolution,Native Resolution Override:launcher.native_resolution_override') throw new Error('General settings labels are not bound to the intended owners: ' + generalBindings.join('|'));
+    if (generalCards.length !== 2 || generalLabels.join('|') !== 'Close Launcher on Game Start,Game Client,Hardware Mouse,Sound,Always Play Sound|Display Mode,Borderless Monitor,Window Resolution,Native Resolution Override') throw new Error('General settings did not use the intended row order: ' + generalLabels.join('|'));
+    if (generalBindings.join('|') !== 'Close Launcher on Game Start:launcher.close_on_game_start,Game Client:launcher.client_kind,Hardware Mouse:graphics.hardware_mouse,Sound:audio.enabled,Always Play Sound:audio.play_in_background|Display Mode:display_mode,Borderless Monitor:monitor.selected,Window Resolution:resolution,Native Resolution Override:launcher.native_resolution_override') throw new Error('General settings labels are not bound to the intended owners: ' + generalBindings.join('|'));
     if (generalCards.map(card => card.dataset.gamepadRegionOrder).join(',') !== '1,2' || getComputedStyle(generalPane.querySelector('.settings-field')).minHeight !== '76px') throw new Error('General settings card order or row spacing drifted');
     const displayModeChoices = generalPane.querySelectorAll('[data-game-setting-choice="display_mode"]');
     if (displayModeChoices.length !== 3 || !generalPane.querySelector('[data-game-setting-choice="display_mode"][data-game-setting-value="borderless"]') || !displayModeChoices[0].parentElement.classList.contains('choice-row--compact') || /Borderless Windowed|Language/.test(generalPane.textContent)) throw new Error('General settings display mode choices drifted');
@@ -2265,7 +2271,7 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     if (![...settingsScreen.querySelectorAll('[data-game-setting],[data-game-setting-choice]')].every(control => control.disabled) || !document.querySelector('[data-settings-pane][data-active] [data-feedback]').textContent.includes('valid retail config.sys')) throw new Error('unavailable retail mapping did not disable every control truthfully');
     const availableGeneralRows = [...document.querySelector('[data-settings-pane="general"] .settings-card').querySelectorAll('[data-gamepad-settings-row]')]
       .filter(row => row.querySelector('button:not(:disabled), select:not(:disabled), input:not(:disabled)'));
-    if (availableGeneralRows.length !== 1 || !availableGeneralRows[0].querySelector('[data-launcher-setting-choice]')) throw new Error('gamepad navigation did not exclude unavailable game-owned rows');
+    if (availableGeneralRows.length !== 2 || !availableGeneralRows[0].querySelector('[data-launcher-setting-choice]') || !availableGeneralRows[1].querySelector('[data-client-kind-choice]')) throw new Error('gamepad navigation did not exclude unavailable game-owned rows');
     const warningBeforeLauncherSave = document.querySelector('[data-settings-pane][data-active] [data-feedback]').textContent;
     const availableBeforeLauncherSave = window.__launcherSettings.gameSettings?.available;
     await queueLauncherBehaviorUpdate(true);
@@ -3001,6 +3007,9 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     runControllerAction('secondary');
     await new Promise(resolve => setTimeout(resolve, 40));
     if (document.activeElement !== closeRow || !state.calls.some(call => call.command === 'set_close_on_game_start')) throw new Error('X did not cycle the focused row and restore row focus');
+    runControllerAction('down');
+    const clientKindRow = document.querySelector('[data-client-kind-choice]').closest('[data-gamepad-settings-row]');
+    if (document.activeElement !== clientKindRow) throw new Error('D-pad did not reach the Game Client row below Close Launcher on Game Start');
     runControllerAction('down');
     if (!document.activeElement.textContent.includes('Hardware Mouse')) throw new Error('D-pad did not advance within the focused Settings card');
     runControllerAction('next-region');

@@ -121,6 +121,10 @@ status alone:
 
 An inconclusive validation never logs the user out.
 
+A [native client launch](handshake.md#native-client-hand-off) also validates the
+session immediately before it starts the client. `401` stops Play, starts
+nothing, and returns the user to login. Any other answer starts the client.
+
 A remembered session includes its issuing authentication endpoint. The backend
 normalizes the URL's scheme, host, effective port, and API base path. Before
 validation or game launch, it finds the saved profile by its exact display name

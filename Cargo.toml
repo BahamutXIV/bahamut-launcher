@@ -34,6 +34,11 @@ path = "src/lib.rs"
 name = "release-metadata"
 path = "src/bin/release-metadata.rs"
 
+# The binary is also the stub client it launches, so it has its own entry point.
+[[test]]
+name = "native_launch_stub"
+harness = false
+
 [dependencies]
 base64 = "0.22"
 blowfish = "0.9"

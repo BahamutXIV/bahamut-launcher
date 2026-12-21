@@ -11,7 +11,7 @@ Launcher for the BahamutXIV Final Fantasy XIV 1.23b emulation server.
 <p align="center">
 <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 <a href="https://github.com/BahamutXIV/bahamut-launcher/actions/workflows/ci.yml"><img src="https://github.com/BahamutXIV/bahamut-launcher/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
-<a href="https://discord.gg/PxK5RJYQjm"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Join Discord"></a>
+<a href="https://discord.gg/eH7mw8JsAu"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Join Discord"></a>
 </p>
 
 ## Install
@@ -29,7 +29,7 @@ and game.
   The Linux archive requires glibc 2.35 or newer, WebKitGTK 4.1, and GTK 3. Run the
   extracted tar.gz in place or install it with an application menu entry.
   Wine downloads on first game launch.
-- **macOS, Apple Silicon or Intel:** a universal app with Wine downloaded on
+- **macOS 14 or newer, Apple Silicon or Intel:** a universal app with Wine downloaded on
   first game launch. Apple Silicon also needs Rosetta 2 for Wine.
 
 macOS game launch and client extensions remain unverified against a live client.

@@ -10,7 +10,7 @@ pub(crate) const RESTORE_BUSY_ERROR: &str = "Close the launcher-owned game and w
 /// Keyed allowlist: only these identifiers cross IPC, so the WebView cannot request an arbitrary URL.
 pub(crate) const EXTERNAL_LINKS: &[(&str, &str)] = &[
     ("github", "https://github.com/BahamutXIV/bahamut"),
-    ("discord", "https://discord.gg/PxK5RJYQjm"),
+    ("discord", "https://discord.gg/eH7mw8JsAu"),
     ("wiki", "https://bahamut.miraheze.org/wiki/Main_Page"),
     ("youtube", "https://www.youtube.com/@Aeshur"),
 ];

@@ -88,6 +88,8 @@ function fixtureSource() {
         if (command === 'install_quote') return { download_bytes:7770236904, staging_bytes:14000000000, destination_bytes:12947445672, available_cache_bytes:21474836480, available_destination_bytes:34359738368 };
         if (command === 'pick_directory') return 'C:/Games/FINAL FANTASY XIV';
         if (command === 'get_launcher_behavior') return { close_on_game_start:true };
+        if (command === 'get_client_kind') return 'retail';
+        if (command === 'take_native_exit') return null;
         if (command === 'get_game_settings') return { available:false, settings:null, supported_resolutions:[], error:'Not available in preview.' };
         if (command === 'get_extension_inventory') return { overlays:[], overlay_conflicts:[], plugins:[], addons:[] };
         if (command === 'get_launcher_log') return { content:'Install-strip preview. No launcher state is being changed.', log_path:'Preview only', truncated:false, updated_at:Date.now() };

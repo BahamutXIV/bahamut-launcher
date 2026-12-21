@@ -13,7 +13,7 @@ Choose the problem you are seeing:
 - [The controller is not detected in Gaming Mode](#controller-not-detected-in-gaming-mode)
 
 For setup, see [Getting started](getting-started.md). For help, use the
-[Bahamut Discord](https://discord.gg/PxK5RJYQjm). Build and test instructions
+[Bahamut Discord](https://discord.gg/eH7mw8JsAu). Build and test instructions
 are in [Development](development.md).
 
 ## Launcher logs
@@ -250,7 +250,7 @@ When the game crashes, the client module usually writes a crash log to
 `<state-root>/logs/crashes/` named `game-<UTC time>-<process id>.log`. A
 launcher crash writes `launcher-<UTC time>-<process id>.log` there instead.
 These files stay on your computer; nothing is uploaded. Attach the newest
-`.log` to your report in the [Bahamut Discord](https://discord.gg/PxK5RJYQjm),
+`.log` to your report in the [Bahamut Discord](https://discord.gg/eH7mw8JsAu),
 with the launcher version. A game crash log holds the error, registers,
 candidate code addresses from the stack and the loaded module list; some
 crashes end the game before any log is written.
@@ -269,8 +269,11 @@ records the process result, not why the failing instruction failed.
 
 The supported 1.23b client can assert in `ThreadManager::CreateEffectThread_`
 with 16 or more logical processors in its CPU mask. Windows launch paths limit
-the game to 15 allowed logical processors before resuming it. This addresses
-that specific assertion, not every crash.
+the game to 15 allowed logical processors before resuming it. The client's
+startup code then asks Windows for all 32 processors, which Windows grants
+only when at least 32 exist. The same launch paths write `EB 0D` at RVA
+`0x3698` in process memory to skip that request, so the limit holds. This
+addresses that specific assertion, not every crash.
 
 For developer comparisons, use the complete regular Windows package. The
 `diagnostic-no-injection` feature uses a separate direct-launch transaction
@@ -278,6 +281,36 @@ and does not represent packaged native-runtime behavior. Compare exact
 revisions and package hashes before attributing a difference to injection.
 Wine stability patches apply only to Wine; applying them on Windows to suppress
 an assertion does not establish its cause.
+
+### Native client does not start
+
+These apply with `client_kind = native`. The client's output is in
+`<state-root>/logs/client/bahamut-client.log`. The launcher log records why Play
+failed. Review both for local paths before sharing them.
+
+- The native client was not found: the launcher package does not include it. Set
+  `native_client_path` to an absolute path, or choose Retail under Settings >
+  General > Game Client.
+- The game files did not pass the checks: run [Repair Install](#repair-install).
+  If the problem remains, read the client's `ERROR` line in its log. Repair does
+  not change `config.sys`, and a client check can fail on that file or on its
+  window size.
+- Preparation failed with a ticket field name: correct that setting. A
+  borderless monitor identity longer than 256 bytes needs another monitor
+  selection.
+- The session is no longer valid, or the server rejected it: log in again. The
+  launcher can report a rejection that happens after the client is ready only
+  with `close_on_game_start = false`.
+
+Some Bahamut client builds end with exit code `1` when their window closes on
+the title or character screens, including through Quit on the title screen, and
+the launcher log then records `native client exited with an error`. Current
+builds exit `0` for such a close. With an older build, that entry after a
+successful launch and a deliberate close does not mean that Play failed.
+
+The exit codes and readiness lines are in the
+[native client hand-off](handshake.md#native-client-hand-off). The Wine and
+extension logs below belong to the retail client.
 
 ### Wine runtime and exit logs
 
@@ -305,8 +338,12 @@ The macOS wrapper and Wine engine downloads, and the Linux DXVK download, must
 match the size and SHA-256 pinned in
 [`runtime_archive.rs`](../src/platform/runtime_archive.rs) before extraction.
 A verification failure leaves installed runtime components unchanged. Check
-the named download in the launcher log, resolve the failure, and retry. Linux
-keeps its `wined3d` fallback, and reuses only DXVK caches from verified downloads.
+the named download in the launcher log, resolve the failure, and retry. macOS
+downloads the
+[wrapper libraries](https://github.com/BahamutXIV/Sikarugir-Template/releases)
+and [Wine engine](https://github.com/BahamutXIV/Sikarugir-Engines/releases)
+from the BahamutXIV forks and keeps an installed 1.0.11 wrapper. Linux keeps its
+`wined3d` fallback, and reuses only DXVK caches from verified downloads.
 
 ### Wine engine download
 

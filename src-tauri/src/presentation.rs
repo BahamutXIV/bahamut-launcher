@@ -5,6 +5,7 @@ use bahamut_launcher::config::preferences::{
 };
 use bahamut_launcher::content::Phase;
 use bahamut_launcher::install_check::InstallState;
+use bahamut_launcher::platform::native::NativeFailureArea;
 use bahamut_launcher::platform::{self, BorderlessMonitorSnapshot};
 use bahamut_launcher::profiles::ServerProfile;
 use serde::{Deserialize, Serialize};
@@ -461,8 +462,23 @@ pub(crate) fn map_launch_error(err: platform::LaunchError) -> AuthError {
         | WineExit(_)
         | Wine(_)
         | Unsupported) => AuthError::server(e.to_string()),
-        e @ (ExtensionPlan(_) | ExtensionBootstrap(_)) => {
+        e @ (ExtensionPlan(_) | ExtensionBootstrap(_) | NativeExtensions(_)) => {
             AuthError::with_message("extensions", e.to_string())
+        }
+        e @ MissingNativeClient(_) => {
+            AuthError::with_message("native-client-missing", e.to_string())
+        }
+        e @ NativeInstallGate { .. } => AuthError::with_message("repair-required", e.to_string()),
+        e @ NativePlan(_) => AuthError::with_message("preparation", e.to_string()),
+        SessionRejected => AuthError::bare("session-expired"),
+        NativeClient(failure) => {
+            let kind = match failure.area() {
+                NativeFailureArea::Preparation => "preparation",
+                NativeFailureArea::RepairRequired => "repair-required",
+                NativeFailureArea::Extensions => "extensions",
+                NativeFailureArea::Other => "server",
+            };
+            AuthError::with_message(kind, failure.to_string())
         }
     }
 }

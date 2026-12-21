@@ -40,6 +40,7 @@ use commands::{
     set_native_resolution_override, set_object_distance_selection, set_screenshot_enabled,
     set_selected_server, set_xhbar_enabled, start_game_repair, validate_session,
 };
+use commands::{get_client_kind, set_client_kind, take_native_exit};
 use shell_config::{load_dats_config, load_extensions_config, load_screenshot_config};
 use state::{BackupIpcState, ContentIpcState, GameIpcState};
 use tauri::{Emitter, Manager};
@@ -328,6 +329,8 @@ fn main() {
             set_borderless_monitor,
             get_launcher_behavior,
             set_close_on_game_start,
+            get_client_kind,
+            set_client_kind,
             get_pad_setup,
             set_pad_setup,
             set_native_resolution_override,
@@ -340,6 +343,7 @@ fn main() {
             detect_game_install_command,
             game_status,
             launch_game,
+            take_native_exit,
             login,
             register,
             validate_session,

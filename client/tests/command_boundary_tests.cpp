@@ -93,7 +93,7 @@ int wmain()
     }
 
     const std::vector<std::string> words = {
-        "/addon", "/load", "/unload", "/plugins", "/pos", "/fps", "/wiki", "/distance", "/enemycast", "/targethp", "/customtimer", "/packetlogger", "/combatparser", "/loadout"
+        "/addon", "/load", "/unload", "/plugins", "/pos", "/fps", "/wiki", "/distance", "/enemycast", "/targethp", "/packetlogger", "/combatparser", "/loadout"
     };
     DispatchState                                           recognitionDispatch;
     CommandBoundary                                         recognizer(&recognitionDispatch, &Dispatch, words);
@@ -121,7 +121,6 @@ int wmain()
         { "/enemycaster", false },
         { "/targethp", true },
         { "/targethps", false },
-        { "/customtimer", true },
         { "/packetlogger", true },
         { "/packetlogger start", true },
         { "/packetlogger split", true },
@@ -274,8 +273,6 @@ int wmain()
                  "targethp color command was not dispatched") ||
         !Require(handleLookup({ "/targethp", "size", "24" }) == -2 && dispatch.lastCommand == "/targethp size 24",
                  "targethp size command was not dispatched") ||
-        !Require(handleLookup({ "/customtimer", "lock" }) == -2 && dispatch.lastCommand == "/customtimer lock",
-                 "customtimer lock command was not dispatched") ||
         !Require(handleLookup({ "/packetlogger" }) == -2 && dispatch.lastCommand == "/packetlogger",
                  "packetlogger status command was not dispatched") ||
         !Require(handleLookup({ "/packetlogger", "start" }) == -2 && dispatch.lastCommand == "/packetlogger start",
@@ -307,7 +304,7 @@ int wmain()
     }
     if (!Require(handleLookup({ "/wiki", "help", "extra" }) == -2 && dispatch.lastCommand == "/wiki help extra",
                  "wiki multi-word query was not accepted") ||
-        !Require(dispatch.calls == 32,
+        !Require(dispatch.calls == 31,
                  "accepted command dispatch count was incorrect"))
     {
         return 1;

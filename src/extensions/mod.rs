@@ -5,6 +5,7 @@ pub mod helper;
 pub mod identity;
 pub mod launch_plan;
 pub mod layout;
+pub mod native;
 pub mod overlay_packages;
 
 pub use addons::{
@@ -31,6 +32,9 @@ pub use launch_plan::{
     plan_wine_extension_launch,
 };
 pub use layout::ExtensionLayout;
+pub use native::{
+    NATIVE_EXTENSION_NAMES, NativeExtensionError, NativeExtensions, native_extension_values,
+};
 pub use overlay_packages::{
     OVERLAY_MANIFEST_FILE_NAME, OverlayDiscoveryError, OverlayPackage, OverlaySelection,
     discover_overlay_packages, discover_overlay_packages_layered, select_overlay_packages,

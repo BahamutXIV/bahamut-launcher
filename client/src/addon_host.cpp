@@ -5,7 +5,6 @@
 #include "addon_records.h"
 #include "area_names.h"
 #include "autologin.h"
-#include "custom_timer.h"
 #include "enemy_cast.h"
 #include "equipment_state.h"
 #include "gearsets_debug.h"
@@ -298,7 +297,6 @@ struct AddonHost::Instance
     const AddonWindowSink*                 drawSink              = nullptr;
     bahamut_client::PlayerStateService*    playerState           = nullptr;
     bahamut_client::TargetDistanceService* targetDistance        = nullptr;
-    bahamut_client::CustomTimerService*    customTimer           = nullptr;
     bahamut_client::EnemyCastService*      enemyCast             = nullptr;
     bahamut_client::AutologinService*      autologin             = nullptr;
     bool                                   autologinStopped      = false;
@@ -382,17 +380,6 @@ void AddonHost::SetTargetDistanceService(
     for (const auto& addon : addons_)
     {
         addon->targetDistance = targetDistance;
-    }
-}
-
-void AddonHost::SetCustomTimerService(
-    bahamut_client::CustomTimerService* customTimer)
-{
-    const LuaLock luaLock(luaMutex_);
-    customTimer_ = customTimer;
-    for (const auto& addon : addons_)
-    {
-        addon->customTimer = customTimer;
     }
 }
 
@@ -679,7 +666,7 @@ bool AddonHost::Enable(const std::filesystem::path& manifestPath)
     {
         return true;
     }
-    auto addon = LoadOne(manifestPath, settingsRoot_, chatLogsRoot_, this, playerState_, targetDistance_, customTimer_, enemyCast_, autologin_, &clipboardSink_, &chatSink_, &urlSink_);
+    auto addon = LoadOne(manifestPath, settingsRoot_, chatLogsRoot_, this, playerState_, targetDistance_, enemyCast_, autologin_, &clipboardSink_, &chatSink_, &urlSink_);
     if (addon == nullptr)
     {
         return false;
@@ -753,7 +740,7 @@ bool AddonHost::ReloadAddon(std::string_view addonId, packet_capture::EndReason 
     }
     ReportGearsetsState(**found, false);
     Close(**found);
-    auto replacement = LoadOne(manifest, settingsRoot_, chatLogsRoot_, this, playerState_, targetDistance_, customTimer_, enemyCast_, autologin_, &clipboardSink_, &chatSink_, &urlSink_);
+    auto replacement = LoadOne(manifest, settingsRoot_, chatLogsRoot_, this, playerState_, targetDistance_, enemyCast_, autologin_, &clipboardSink_, &chatSink_, &urlSink_);
     if (replacement == nullptr)
     {
         addons_.erase(found);
@@ -1340,7 +1327,6 @@ std::unique_ptr<AddonHost::Instance> AddonHost::LoadOne(
     AddonHost*                             owner,
     bahamut_client::PlayerStateService*    playerState,
     bahamut_client::TargetDistanceService* targetDistance,
-    bahamut_client::CustomTimerService*    customTimer,
     bahamut_client::EnemyCastService*      enemyCast,
     bahamut_client::AutologinService*      autologin,
     const AddonClipboardSink*              clipboardSink,
@@ -1364,7 +1350,6 @@ std::unique_ptr<AddonHost::Instance> AddonHost::LoadOne(
     addon->owner          = owner;
     addon->playerState    = playerState;
     addon->targetDistance = targetDistance;
-    addon->customTimer    = customTimer;
     addon->enemyCast      = enemyCast;
     addon->autologin      = autologin;
     addon->clipboardSink  = clipboardSink;
@@ -1460,10 +1445,6 @@ std::unique_ptr<AddonHost::Instance> AddonHost::LoadOne(
     if (addon->id == "autologin")
     {
         registerFunction("autologin_start", &LuaAutologinStart);
-    }
-    if (addon->id == "customtimer")
-    {
-        registerFunction("custom_timer", &LuaCustomTimer);
     }
     if (addon->id == "enemycast")
     {
@@ -2811,27 +2792,6 @@ int AddonHost::LuaAutologinStart(lua_State* state)
         }
     }
     return PushAutologinStatus(state, addon->autologin->Start(slot));
-}
-
-int AddonHost::LuaCustomTimer(lua_State* state)
-{
-    auto*      addon    = static_cast<Instance*>(lua_touserdata(state, lua_upvalueindex(1)));
-    const auto snapshot = addon != nullptr && addon->customTimer != nullptr
-                              ? addon->customTimer->Snapshot()
-                              : std::nullopt;
-    if (!snapshot)
-    {
-        lua_pushnil(state);
-        return 1;
-    }
-    lua_newtable(state);
-    lua_pushlstring(state, snapshot->title.data(), snapshot->title.size());
-    lua_setfield(state, -2, "instance_name");
-    lua_pushlstring(state, snapshot->objective.data(), snapshot->objective.size());
-    lua_setfield(state, -2, "objective");
-    lua_pushinteger(state, static_cast<lua_Integer>(snapshot->remainingSeconds));
-    lua_setfield(state, -2, "remaining_seconds");
-    return 1;
 }
 
 int AddonHost::LuaEnemyCasts(lua_State* state)

@@ -161,7 +161,7 @@ pub fn encode_patch_argument(patch: &PePatch) -> String {
     format!("{:08X}:{}", patch.rva, encode_hex(&patch.bytes))
 }
 
-fn host_path(_field: &'static str, path: &Path) -> Result<OsString, HelperPlanError> {
+pub(super) fn host_path(_field: &'static str, path: &Path) -> Result<OsString, HelperPlanError> {
     Ok(path.as_os_str().to_owned())
 }
 
@@ -372,7 +372,7 @@ fn guest_path_arg(
     guest(field, &path_arg(field, path)?)
 }
 
-fn encode_path_list(
+pub(super) fn encode_path_list(
     guest: GuestPathMapper<'_>,
     field: &'static str,
     paths: &[PathBuf],

@@ -176,7 +176,7 @@ flatpak override --user --show io.github.BahamutXIV.Launcher.Tester
   [Game directory](#game-directory).
 - Anything else: read the
   [online troubleshooting guide](https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/troubleshooting.md),
-  ask in the [Bahamut Discord](https://discord.gg/PxK5RJYQjm), or report a
+  ask in the [Bahamut Discord](https://discord.gg/eH7mw8JsAu), or report a
   reproducible launcher bug in the
   [issue tracker](https://github.com/BahamutXIV/bahamut-launcher/issues).
   Include the launcher version, the SteamOS or distribution version, the

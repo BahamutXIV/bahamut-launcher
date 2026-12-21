@@ -102,9 +102,21 @@ enum GameRun {
     Running(LaunchedGame),
 }
 
+/// Release an exited game and keep the exit code its waiter recorded.
+fn settle(run: &mut GameRun, last_exit: &Mutex<Option<i32>>) {
+    if let GameRun::Running(game) = run
+        && game.has_exited()
+    {
+        *lock(last_exit) = game.exit_code();
+        *run = GameRun::Idle;
+    }
+}
+
 /// Owns the one game process started by this launcher instance.
 pub(crate) struct GameIpcState {
     run: Arc<Mutex<GameRun>>,
+    /// Locked only while `run` is held.
+    last_exit: Mutex<Option<i32>>,
     completed: Arc<Condvar>,
     closing: AtomicBool,
 }
@@ -113,6 +125,7 @@ impl Default for GameIpcState {
     fn default() -> Self {
         Self {
             run: Arc::new(Mutex::new(GameRun::Idle)),
+            last_exit: Mutex::new(None),
             completed: Arc::new(Condvar::new()),
             closing: AtomicBool::new(false),
         }
@@ -133,10 +146,11 @@ impl GameIpcState {
         if self.closing.load(Ordering::Acquire) {
             return None;
         }
-        if matches!(&*run, GameRun::Running(game) if game.has_exited()) {
-            *run = GameRun::Idle;
-        }
+        settle(&mut run, &self.last_exit);
         if matches!(&*run, GameRun::Idle) {
+            if matches!(operation, GameRun::Starting) {
+                *lock(&self.last_exit) = None;
+            }
             *run = operation;
             Some(GameReservation {
                 run: Arc::clone(&self.run),
@@ -148,19 +162,22 @@ impl GameIpcState {
         }
     }
 
+    /// Return the exit code of the last game that recorded one, once.
+    pub(crate) fn take_native_exit(&self) -> Option<i32> {
+        let mut run = lock(&self.run);
+        settle(&mut run, &self.last_exit);
+        lock(&self.last_exit).take()
+    }
+
     pub(crate) fn is_active(&self) -> bool {
         let mut run = lock(&self.run);
-        if matches!(&*run, GameRun::Running(game) if game.has_exited()) {
-            *run = GameRun::Idle;
-        }
+        settle(&mut run, &self.last_exit);
         matches!(&*run, GameRun::Starting | GameRun::Running(_))
     }
 
     pub(crate) fn is_idle(&self) -> bool {
         let mut run = lock(&self.run);
-        if matches!(&*run, GameRun::Running(game) if game.has_exited()) {
-            *run = GameRun::Idle;
-        }
+        settle(&mut run, &self.last_exit);
         !self.closing.load(Ordering::Acquire) && matches!(&*run, GameRun::Idle)
     }
 

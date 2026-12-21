@@ -1,5 +1,5 @@
 use bahamut_launcher::config::controller_config::ControllerConfig;
-use bahamut_launcher::config::preferences::valid_borderless_monitor_id;
+use bahamut_launcher::config::preferences::{ClientKind, valid_borderless_monitor_id};
 use bahamut_launcher::platform;
 use bahamut_launcher::profiles::ServerProfile;
 
@@ -8,12 +8,17 @@ use crate::presentation::{
     PadSetupView, ServerSettingsView, borderless_monitor_view, game_settings_view,
     replace_game_settings,
 };
-use crate::shell_config::{load_launcher_config, resolve_game_dir, update_launcher_config};
+use crate::shell_config::{
+    load_launcher_config, resolve_client_kind, resolve_game_dir, update_launcher_config,
+};
 
 const PAD_SETUP_SUPPORTED: bool = cfg!(target_os = "linux");
 
 #[tauri::command]
 pub(crate) fn launch_config_tool() -> Result<(), String> {
+    if resolve_client_kind() != ClientKind::Retail {
+        return Err("XIV Config applies to the retail client only.".into());
+    }
     let game_dir =
         resolve_game_dir().ok_or_else(|| "No valid game install selected.".to_owned())?;
     platform::launch_config_tool(&game_dir)
@@ -23,7 +28,25 @@ pub(crate) fn launch_config_tool() -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) fn config_tool_supported() -> bool {
-    cfg!(target_os = "windows")
+    config_tool_available(cfg!(target_os = "windows"), resolve_client_kind())
+}
+
+fn config_tool_available(windows: bool, client_kind: ClientKind) -> bool {
+    windows && client_kind == ClientKind::Retail
+}
+
+#[tauri::command]
+pub(crate) fn get_client_kind() -> Result<ClientKind, String> {
+    Ok(load_launcher_config()?.preferences.launcher.client_kind)
+}
+
+#[tauri::command]
+pub(crate) fn set_client_kind(client_kind: ClientKind) -> Result<ClientKind, String> {
+    let config = update_launcher_config(|config| {
+        config.preferences.launcher.client_kind = client_kind;
+        Ok(())
+    })?;
+    Ok(config.preferences.launcher.client_kind)
 }
 
 #[tauri::command]
@@ -165,4 +188,16 @@ pub(crate) fn save_server_profile(
         selected_server: config.selected_server,
         servers: config.servers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xiv_config_is_offered_for_the_retail_client_on_windows_only() {
+        assert!(config_tool_available(true, ClientKind::Retail));
+        assert!(!config_tool_available(true, ClientKind::Native));
+        assert!(!config_tool_available(false, ClientKind::Retail));
+    }
 }

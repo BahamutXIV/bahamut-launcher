@@ -44,9 +44,11 @@ repository's plugins and addons. Loading them depends on the platform:
 | Windows | Implemented. The loader starts the client and loads `bahamut.dll` as described in the [Handshake](handshake.md#windows-launch). |
 | macOS | Implemented, unverified against a live client. If `bahamut-loader.exe` and `bahamut.dll` are in the launcher [install root](configuration.md#macos-app-layout), the loader runs under the managed Sikarugir Wine engine. The install root is `Contents/Resources` in the app or beside the executable in a portable tree. |
 | Linux | The [Flatpak package](flatpak.md) supports SteamOS and Steam Deck. If `bahamut-loader.exe` and `bahamut.dll` are in the launcher [install root](configuration.md#linux-package-layout), the loader runs under the [managed Wine engine](configuration.md#linux-wine-engine) or the Wine selected by `BAHAMUT_WINE`. If the engine cannot be installed or the host is not x86_64, it uses system `wine`. The install root is beside the executable in both the Linux package and a portable tree. |
+| Native client, every platform | None. With [`client_kind = native`](configuration.md#native-client-settings) the launch ticket [passes the extension values](handshake.md#extension-values) and DAT roots. The current native client applies only the DAT roots, so no addon or plugin selection takes effect. Native Play from the launcher window is unverified. |
 
 See [Wine extension launch](handshake.md#wine-extension-launch) for the launch
-transaction, logs, and fallback when either loader file is missing.
+transaction, logs, and fallback when either loader file is missing. The sections
+after this one describe the client module unless they name the native client.
 
 On macOS and Linux:
 
@@ -181,47 +183,11 @@ Engaged-idle rows expire after fifteen seconds without relevant traffic.
 Live cast timing, interruption, actor reuse, transitions, and Wine behavior
 remain unverified. See [Packet evidence](#packet-evidence) for the opcode limits.
 
-### Custom Timer
-
-Custom Timer (`customtimer`) is experimental and disabled by default. Enable
-it in Extensions before the next game launch. Existing saved selections are
-preserved. `/customtimer lock` saves whether Shift-dragging is allowed.
-
-It displays one title, objective, and countdown from Bahamut-specific tagged
-incoming GenericData messages. It does not infer duty timers from chat or
-ordinary retail GenericData traffic. An open replaces the current timer;
-an objective update preserves its deadline; a close or elapsed deadline hides
-it. Disabling the addon hides its overlay but does not clear the native timer.
-The service has no zone/logout reset, so matching server close events are
-required to avoid showing a still-active timer after a transition or reload.
-Tagged delivery, duty cleanup, and transition behavior require live acceptance.
-
-The launcher accepts these application payloads, up to 192 bytes:
-
-| Bahamut tag | Parameters after the tag |
-|---|---|
-| `0x49575401` | Open: text and positive finish timestamp in Unix seconds |
-| `0x49575402` | Close: no parameters |
-| `0x49575403` | Update: objective text |
-
-Integers use type byte `0x00` and a signed 32-bit big-endian value. Strings
-use type byte `0x02`, valid UTF-8 of at most 64 bytes, and a NUL terminator.
-The parameter list ends with `0x0F` and optional zero padding. Unknown tags,
-malformed parameters, and truncated input leave the current timer unchanged.
-Open text may use `title|objective`; absent or empty components use
-`Instanced Content` and `Custom Objective` as appropriate. Whitespace is
-normalized. Remaining time starts at finish time minus the message timestamp,
-then follows a monotonic clock and rounds up to whole seconds. These tags,
-parameters, and limits are the [launcher consumer contract](../client/src/custom_timer.cpp),
-not retail timer facts.
-
 ### Packet evidence
 
 The catalog reference is
 [`XIVLegacy/xivl-opcodes:opcodes.json`](https://github.com/XIVLegacy/xivl-opcodes/blob/main/opcodes.json),
-in `MapClientbound`. Its `0x0133` GenericData record identifies the carrier;
-it does not establish Bahamut's timer tags. The `0x0134` actor-state byte is
-documented in
+in `MapClientbound`. The `0x0134` actor-state byte is documented in
 [`XIVLegacy/xivl-opcodes:data/achievement_lifecycle.json`](https://github.com/XIVLegacy/xivl-opcodes/blob/main/data/achievement_lifecycle.json),
 record `s2c-0134-actor-state`.
 
@@ -870,11 +836,6 @@ saved in `config/addons/<id>/settings.ini`.
 
 ### Experimental addon state
 
-- `bahamut.custom_timer()` is available only to addon ID `customtimer`. It
-  returns `nil` when no timer is active or the service is unavailable;
-  otherwise it returns `instance_name`, `objective`, and integer
-  `remaining_seconds`. See [Custom Timer](#custom-timer) for the tag and
-  lifetime limits.
 - `bahamut.enemy_casts()` is available only to addon ID `enemycast`. It
   returns an array of at most four rows, or an empty table when no rows or
   player state are available. Each row has `actor_id`, `command_id`, `name`,
