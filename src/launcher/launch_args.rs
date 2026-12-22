@@ -4,7 +4,7 @@
 //! Envelope:
 //!
 //! ```text
-//! sqex0002<URL-safe base64( Blowfish-LE-ECB encrypted plaintext )>!////
+//! sqex0002<URL-safe base64( Blowfish-LE-ECB encrypted plaintext )><check>////
 //! ```
 //!
 //! Plaintext (NUL-terminated, with the literal leading space and the
@@ -19,6 +19,9 @@
 //! used as an 8-byte ASCII key. Only complete 8-byte blocks are
 //! encrypted; trailing bytes pass through unchanged. The encrypted buffer
 //! is base64-encoded with `+` -> `-` and `/` -> `_`.
+//!
+//! `<check>` names the key window. A client that reads its tick in the next
+//! window sees a mismatch and steps back one window instead of exiting.
 //!
 //! See `docs/handshake.md` for the implemented contract and its retail limits.
 
@@ -41,7 +44,9 @@ pub const SESSION_ID_LEN: usize = 56;
 pub const SERVER_UTC_PLAINTEXT: u32 = 1_356_916_742;
 
 const ENVELOPE_PREFIX: &str = "sqex0002";
-const ENVELOPE_SUFFIX: &str = "!////";
+const ENVELOPE_SUFFIX: &str = "////";
+/// Client check characters, indexed by tick bits 16..20.
+const WINDOW_CHECK_CHARS: &[u8; 16] = b"fX1pGtdS5CAP4_VL";
 const BLOWFISH_BLOCK: usize = 8;
 
 /// Launch-argument errors; only session-id length is checked here, after [`crate::login::dev_token`] validation.
@@ -80,13 +85,18 @@ pub fn build_launch_argument(
     encrypt_in_place(&mut ciphertext, key.as_bytes());
 
     let encoded = base64::engine::general_purpose::URL_SAFE.encode(&ciphertext);
-    let encoded_argument = format!("{ENVELOPE_PREFIX}{encoded}{ENVELOPE_SUFFIX}");
+    let check = window_check_char(tick_count);
+    let encoded_argument = format!("{ENVELOPE_PREFIX}{encoded}{check}{ENVELOPE_SUFFIX}");
 
     Ok(LaunchArguments {
         encoded_argument,
         tick_count,
         plaintext,
     })
+}
+
+fn window_check_char(tick: u32) -> char {
+    char::from(WINDOW_CHECK_CHARS[((tick >> 16) & 0xF) as usize])
 }
 
 /// Derive the lowercase 8-byte ASCII Blowfish key from `tick & !0xFFFF`.
@@ -174,9 +184,22 @@ mod tests {
         );
         assert!(
             args.encoded_argument.ends_with(ENVELOPE_SUFFIX),
-            "missing !//// suffix: {}",
+            "missing //// suffix: {}",
             args.encoded_argument
         );
+    }
+
+    #[test]
+    fn check_character_follows_the_key_window() {
+        let check = |tick| {
+            let args = build_launch_argument(VALID_SESSION_ID, tick).unwrap();
+            let body = args.encoded_argument.strip_suffix(ENVELOPE_SUFFIX).unwrap();
+            body.chars().last().unwrap()
+        };
+        let windows: String = (0..16).map(|window| check(window << 16)).collect();
+        assert_eq!(windows, "fX1pGtdS5CAP4_VL");
+        assert_eq!(check(0x0000_FFFF), 'f');
+        assert_eq!(check(0x0010_0000), 'f');
     }
 
     #[test]
@@ -186,6 +209,7 @@ mod tests {
             .encoded_argument
             .strip_prefix(ENVELOPE_PREFIX)
             .and_then(|s| s.strip_suffix(ENVELOPE_SUFFIX))
+            .and_then(|s| s.strip_suffix('G'))
             .expect("envelope wrapping verified above");
         assert!(
             !body.contains('+') && !body.contains('/'),

@@ -31,8 +31,15 @@ number.
 The client receives one encoded argument after the executable path:
 
 ```text
-sqex0002<base64-url-safe encrypted payload>!////
+sqex0002<base64-url-safe encrypted payload><check>////
 ```
+
+`<check>` is the character at index `(tick >> 16) & 0xF` of
+`fX1pGtdS5CAP4_VL`. The client compares it with the character for its own tick
+window and, on a mismatch, decrypts with the previous window. A literal `!`
+disables that comparison, so a client that starts in the next window exits with
+code 11. In the retail client the comparison is at RVA `0x4FBC0`, its character
+table at VA `0x1266EB8`, and the tick range check at RVA `0x4FCC0`.
 
 Its plaintext is:
 
@@ -150,10 +157,14 @@ macOS uses the managed Sikarugir Wine engine.
 Both backends follow these steps for launches without the helper:
 
 1. Resolve or initialize a Wine prefix.
-2. Derive the launch tick from `CLOCK_BOOTTIME` on Linux or `CLOCK_MONOTONIC`
-   on macOS. The tick must agree with the client's `GetTickCount`. Wine 11.0
-   derives that value from `CLOCK_BOOTTIME` on Linux in
-   [`monotonic_counter`](https://github.com/wine-mirror/wine/blob/wine-11.0/dlls/ntdll/unix/sync.c).
+2. Derive the launch tick from `CLOCK_BOOTTIME` on Linux or
+   `CLOCK_MONOTONIC_RAW` on macOS. The tick must agree with the client's
+   `GetTickCount`. The Wine server derives that value in
+   [`monotonic_counter`](https://github.com/wine-mirror/wine/blob/wine-11.0/server/request.c):
+   `mach_continuous_time` on macOS, and `CLOCK_BOOTTIME` on Linux from Wine
+   10.17. Older Linux Wine uses `CLOCK_MONOTONIC_RAW`, which this launcher does
+   not match. The client exits with code 11 when the tick is ahead of its
+   own, more than 60 seconds behind it, or from a key window it cannot recover.
 3. Copy `ffxivgame.exe` to `ffxivgame.patched.exe`.
 4. Apply the two contract patches and three Wine stability patches to the
    copy. Never modify the original executable.

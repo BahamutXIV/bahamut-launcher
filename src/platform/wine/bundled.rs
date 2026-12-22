@@ -22,10 +22,11 @@ fn wine_err(context: impl Into<String>) -> LaunchError {
     LaunchError::Wine(context.into())
 }
 
-/// Return the `CLOCK_MONOTONIC` millisecond tick matching Wine's `GetTickCount()` and launch-key derivation.
+/// Return milliseconds on `mach_continuous_time`, the clock behind macOS Wine's `GetTickCount`
+/// (docs/handshake.md#wine-launch). `CLOCK_MONOTONIC` drifts from it and the client then exits.
 pub fn monotonic_ms_since_boot() -> u32 {
     let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    let rc = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut ts) };
     if rc != 0 {
         return 0;
     }
@@ -263,4 +264,34 @@ fn rva_to_file_offset(pe: &PeFile32<'_>, rva: u32) -> Option<u64> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Timebase {
+        numer: u32,
+        denom: u32,
+    }
+
+    unsafe extern "C" {
+        fn mach_continuous_time() -> u64;
+        fn mach_timebase_info(info: *mut Timebase) -> libc::c_int;
+    }
+
+    // Catches a wrong clock only once the host's clocks have drifted apart.
+    #[test]
+    fn launch_tick_follows_the_wine_clock() {
+        let mut timebase = Timebase { numer: 0, denom: 0 };
+        assert_eq!(unsafe { mach_timebase_info(&mut timebase) }, 0);
+        let ticks = u128::from(unsafe { mach_continuous_time() });
+        let wine = ticks * u128::from(timebase.numer) / u128::from(timebase.denom) / 1_000_000;
+        let skew = monotonic_ms_since_boot().wrapping_sub(wine as u32) as i32;
+        assert!(
+            skew.abs() < 100,
+            "launch tick is {skew} ms from Wine's clock"
+        );
+    }
 }
