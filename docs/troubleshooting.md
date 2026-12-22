@@ -259,6 +259,10 @@ Keep the launcher open while reproducing a Wine crash: set
 `close_on_game_start = false` in `bahamut.ini`. The default, `true`, closes the
 launcher before the client exits and prevents exit-status logging.
 
+Exit code `11` within a few seconds of Play, with no crash log, usually means
+the client rejected the launch argument. Update the launcher. See
+[Launch argument](handshake.md#launch-argument).
+
 For Windows, keep the launcher log, exact launcher version and package hash,
 faulting module and offset, and any available call stack. Check the executable
 hash, length, and `game.ver` against the
