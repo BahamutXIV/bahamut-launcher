@@ -8,6 +8,16 @@ constexpr std::size_t kXInputControllerCount    = 4;
 constexpr std::size_t kControllerSlotCount      = kXInputControllerCount + 1;
 constexpr std::size_t kClientPadStateDwordCount = 10;
 
+// A held button fires above `threshold` polls, then counts from `restart`.
+struct InputRepeatCounts
+{
+    std::uint8_t threshold = 0;
+    std::uint8_t restart   = 0;
+};
+
+// Keeps the client's 300 ms repeat delay and 67 ms interval at any poll rate.
+InputRepeatCounts ScaleInputRepeat(float pollMilliseconds);
+
 struct ControllerPresence
 {
     bool          connected    = false;

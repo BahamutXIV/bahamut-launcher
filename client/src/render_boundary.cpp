@@ -386,6 +386,7 @@ bool IsD3d9CodeAddress(void* address, LONG* failureStage = nullptr, BahamutRunti
 // the original Present.
 void ObservePresent(IDirect3DDevice9* device)
 {
+    NotifyInputFrame();
     bahamut_client::SetTargetlinesRendererActive(gAddonHost != nullptr && gAddonHost->TargetlinesEnabled());
     bahamut_client::PresentTargetlinesRenderer();
     bool hideOverlayForCapture = false;
