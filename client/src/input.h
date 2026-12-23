@@ -8,6 +8,10 @@ inline constexpr int kScreenshotHotkeyId = kBahamutScreenshotHotkeyId;
 class NativePluginHost;
 class AddonHost;
 
+// Requires an initialized MinHook. On failure the client is unchanged.
+void InstallFrameInput();
+// Call once per presented frame. Waits up to 8 ms for the input loop.
+void NotifyInputFrame();
 void ConfigureBuiltInHotkeys(bool fillMode, bool fps);
 bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, AddonHost* addonHost, NativePluginHost* nativePluginHost);
 void EnableOverlay();
