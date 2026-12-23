@@ -1,5 +1,21 @@
 #include "input_policy.h"
 
+#include <algorithm>
+#include <cmath>
+
+InputRepeatCounts ScaleInputRepeat(float pollMilliseconds)
+{
+    // The client's counts at its original 30 polls per second.
+    constexpr float kRepeatDelay    = 9.0F * 1000.0F / 30.0F;
+    constexpr float kRepeatInterval = 2.0F * 1000.0F / 30.0F;
+
+    // The lower bound keeps the delay within the client's 8-bit counter.
+    const float poll  = std::clamp(pollMilliseconds, 2.0F, 50.0F);
+    const long  first = std::lround(kRepeatDelay / poll);
+    const long  every = std::lround(kRepeatInterval / poll);
+    return { static_cast<std::uint8_t>(first - 1), static_cast<std::uint8_t>(first - every) };
+}
+
 int ControllerSelection::Update(
     const std::array<ControllerPresence, kControllerSlotCount>& controllers)
 {

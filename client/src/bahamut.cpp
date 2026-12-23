@@ -389,6 +389,7 @@ public:
             ReleaseHandles();
             return 12;
         }
+        InstallFrameInput();
         InstallActionMovement(manifests, manifestsById);
         bahamut_client::StartTargetlinesRenderer(&targetDistance_, &targetlines_, addonHost_.TargetlinesEnabled() || runtimeCommands_.IsInstalled("targetlines"));
         if (!datOverlay_.Install(PathList(kDatPackageRootsEnvironment),

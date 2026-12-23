@@ -10,8 +10,11 @@
 #include <imgui_impl_win32.h>
 #include <xinput.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <cwchar>
 #include <fstream>
 #include <optional>
@@ -556,7 +559,244 @@ LRESULT CALLBACK OverlayWindowProcedure(HWND window, UINT message, WPARAM wParam
     return CallWindowProcW(gOriginalWindowProcedure, window, message, wParam, lParam);
 }
 
+// FUN_00CC6D00: sleeps the input loop for the rest of 1/rate seconds; rate is 30.
+constexpr std::uintptr_t              kInputPacingRva       = 0x008C6D00;
+constexpr std::array<std::uint8_t, 8> kInputPacingSignature = { 0x83, 0xEC, 0x08, 0x53, 0x56, 0x57, 0x8B, 0xF1 };
+// FUN_00D42940 (pads and mouse) and FUN_00D429B0 (keyboard): held-button repeat.
+constexpr std::uintptr_t              kButtonRepeatRva       = 0x00942940;
+constexpr std::array<std::uint8_t, 9> kButtonRepeatSignature = { 0x55, 0x56, 0x8B, 0xD1, 0x57, 0x0F, 0xBF, 0x7A, 0x04 };
+constexpr std::uintptr_t              kKeyRepeatRva          = 0x009429B0;
+constexpr std::array<std::uint8_t, 6> kKeyRepeatSignature    = { 0x33, 0xC0, 0x66, 0x39, 0x41, 0x04 };
+constexpr std::size_t                 kRepeatThresholdOffset = 0x0C;
+constexpr std::size_t                 kRepeatRestartOffset   = 0x0D;
+// FUN_00547ED0: publishes a mouse poll unless it equals the previous one.
+constexpr std::uintptr_t              kMousePublishRva       = 0x00147ED0;
+constexpr std::array<std::uint8_t, 7> kMousePublishSignature = { 0x6A, 0xFF, 0x68, 0x03, 0xAA, 0xE6, 0x00 };
+constexpr std::size_t                 kPreviousMouseOffset   = 0x28;
+constexpr std::size_t                 kMouseButtonsIndex     = 3;
+constexpr std::uint32_t               kRightMouseButton      = 4;
+// FUN_00617A80: builds the view. The blend time falls from 30 to 0 in one second.
+constexpr std::uintptr_t               kCameraViewRva       = 0x00217A80;
+constexpr std::array<std::uint8_t, 12> kCameraViewSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x64, 0x01, 0x00, 0x00 };
+constexpr std::size_t                  kCameraEyeOffset     = 0x310;
+constexpr std::size_t                  kCameraFocusOffset   = 0x320;
+constexpr std::size_t                  kCameraBlendOffset   = 0x43C;
+constexpr float                        kCameraBlendTime     = 30.0F;
+constexpr float                        kCameraDragEaseMs    = 35.0F;
+
+// Longer than one frame at 30 fps, the client's lowest frame-rate setting.
+constexpr DWORD kInputFrameTimeoutMs = 40;
+// Bounds the frame delay when the input loop stalls.
+constexpr DWORD kInputPassTimeoutMs = 8;
+// The pacing call updates its counters without sleeping.
+constexpr unsigned kInputNoSleepRate = 1000000;
+
+using InputPacingFunction  = void(__thiscall*)(void*, unsigned);
+using ButtonRepeatFunction = unsigned(__thiscall*)(void*, unsigned, unsigned);
+using KeyRepeatFunction    = void(__thiscall*)(void*, void*, unsigned, unsigned);
+using CameraViewFunction   = void(__thiscall*)(void*, float);
+using MousePublishFunction = void(__thiscall*)(void*, const std::uint32_t*, unsigned);
+
+InputPacingFunction  gOriginalInputPacing  = nullptr;
+ButtonRepeatFunction gOriginalButtonRepeat = nullptr;
+KeyRepeatFunction    gOriginalKeyRepeat    = nullptr;
+MousePublishFunction gOriginalMousePublish = nullptr;
+CameraViewFunction   gOriginalCameraView   = nullptr;
+HANDLE               gInputFrameEvent      = nullptr;
+HANDLE               gInputPassEvent       = nullptr;
+std::atomic<bool>    gInputLoopWaiting{ false };
+std::atomic<float>   gInputPollMs{ 1000.0F / 30.0F };
+std::atomic<bool>    gCameraDragging{ false };
+
+// Called on the input thread only.
+void MeasureInputPoll()
+{
+    static LARGE_INTEGER previous{};
+    LARGE_INTEGER        frequency{};
+    LARGE_INTEGER        now{};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    const float elapsed = std::min(50.0F, static_cast<float>(now.QuadPart - previous.QuadPart) * 1000.0F / static_cast<float>(frequency.QuadPart));
+    const float average = gInputPollMs.load(std::memory_order_relaxed);
+    gInputPollMs.store(average + (elapsed - average) * 0.1F, std::memory_order_relaxed);
+    previous = now;
+}
+
+void __fastcall HookedInputPacing(void* timer, void*, unsigned rate)
+{
+    // Without recent frames, such as during loading, keep the client's own pacing.
+    static bool framesActive = false;
+    SetEvent(gInputPassEvent);
+    gInputLoopWaiting.store(framesActive, std::memory_order_release);
+    framesActive = WaitForSingleObject(gInputFrameEvent, framesActive ? kInputFrameTimeoutMs : 0) == WAIT_OBJECT_0;
+    gInputLoopWaiting.store(false, std::memory_order_release);
+    gOriginalInputPacing(timer, framesActive ? kInputNoSleepRate : rate);
+    MeasureInputPoll();
+}
+
+void ApplyInputRepeat(void* repeat)
+{
+    const InputRepeatCounts counts = ScaleInputRepeat(gInputPollMs.load(std::memory_order_relaxed));
+    auto* const             bytes  = static_cast<std::uint8_t*>(repeat);
+    bytes[kRepeatThresholdOffset]  = counts.threshold;
+    bytes[kRepeatRestartOffset]    = counts.restart;
+}
+
+unsigned __fastcall HookedButtonRepeat(void* repeat, void*, unsigned held, unsigned group)
+{
+    ApplyInputRepeat(repeat);
+    return gOriginalButtonRepeat(repeat, held, group);
+}
+
+void __fastcall HookedKeyRepeat(void* repeat, void*, void* keys, unsigned heldMask, unsigned repeatMask)
+{
+    ApplyInputRepeat(repeat);
+    gOriginalKeyRepeat(repeat, keys, heldMask, repeatMask);
+}
+
+void __fastcall HookedMousePublish(void* publisher, void*, const std::uint32_t* state, unsigned sequence)
+{
+    const bool dragging = (state[kMouseButtonsIndex] & kRightMouseButton) != 0;
+    gCameraDragging.store(dragging, std::memory_order_relaxed);
+    if (dragging)
+    {
+        // Drags recenter the cursor, so steady movement repeats positions that the client would drop.
+        *reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(publisher) + kPreviousMouseOffset) = ~state[0];
+    }
+    gOriginalMousePublish(publisher, state, sequence);
+}
+
+struct CameraDirection
+{
+    std::array<float, 3> unit{};
+    float                length = 0.0F;
+};
+
+CameraDirection Normalize(const std::array<float, 3>& value)
+{
+    const float length = std::sqrt(value[0] * value[0] + value[1] * value[1] + value[2] * value[2]);
+    return length > 0.001F ? CameraDirection{ { value[0] / length, value[1] / length, value[2] / length }, length } : CameraDirection{};
+}
+
+// Eases rotation only, so the camera does not trail the character.
+void EaseCameraDrag(void* camera)
+{
+    static void*           previousCamera = nullptr;
+    static CameraDirection previous;
+    static bool            easing = false;
+
+    auto* const       bytes = static_cast<std::uint8_t*>(camera);
+    auto* const       eye   = reinterpret_cast<float*>(bytes + kCameraEyeOffset);
+    const auto* const focus = reinterpret_cast<const float*>(bytes + kCameraFocusOffset);
+    CameraDirection   next  = Normalize({ eye[0] - focus[0], eye[1] - focus[1], eye[2] - focus[2] });
+    const float       blend = *reinterpret_cast<const float*>(bytes + kCameraBlendOffset) / kCameraBlendTime;
+    const float       keep  = std::exp(-gInputPollMs.load(std::memory_order_relaxed) / kCameraDragEaseMs);
+    easing                  = easing || gCameraDragging.load(std::memory_order_relaxed);
+    if (easing && blend < keep && camera == previousCamera && previous.length > 0.0F && next.length > 0.0F)
+    {
+        std::array<float, 3> mixed{};
+        float                remaining = 0.0F;
+        for (std::size_t axis = 0; axis < mixed.size(); ++axis)
+        {
+            const float difference = previous.unit[axis] - next.unit[axis];
+            mixed[axis]            = next.unit[axis] + difference * keep;
+            remaining              = std::max(remaining, std::abs(difference));
+        }
+        const CameraDirection eased = Normalize(mixed);
+        if (eased.length > 0.0F)
+        {
+            next.unit = eased.unit;
+            for (std::size_t axis = 0; axis < mixed.size(); ++axis)
+            {
+                eye[axis] = focus[axis] + next.unit[axis] * next.length;
+            }
+        }
+        // Finish the last movement after the button is released.
+        easing = remaining > 0.0001F;
+    }
+    previousCamera = camera;
+    previous       = next;
+}
+
+void __fastcall HookedCameraView(void* camera, void*, float elapsed)
+{
+    EaseCameraDrag(camera);
+    gOriginalCameraView(camera, elapsed);
+}
+
+template <std::size_t Size>
+void* ResolveInputTarget(std::uintptr_t rva, const std::array<std::uint8_t, Size>& signature)
+{
+    HMODULE image  = GetModuleHandleW(nullptr);
+    void*   target = reinterpret_cast<unsigned char*>(image) + rva;
+    return IsModuleCodeAddress(target, image) && std::memcmp(target, signature.data(), signature.size()) == 0
+               ? target
+               : nullptr;
+}
+
 } // namespace
+
+void InstallFrameInput()
+{
+    struct InputHook
+    {
+        void*  target;
+        void*  detour;
+        void** original;
+    };
+
+    const std::array hooks{
+        InputHook{ ResolveInputTarget(kButtonRepeatRva, kButtonRepeatSignature), reinterpret_cast<void*>(&HookedButtonRepeat), reinterpret_cast<void**>(&gOriginalButtonRepeat) },
+        InputHook{ ResolveInputTarget(kKeyRepeatRva, kKeyRepeatSignature), reinterpret_cast<void*>(&HookedKeyRepeat), reinterpret_cast<void**>(&gOriginalKeyRepeat) },
+        InputHook{ ResolveInputTarget(kCameraViewRva, kCameraViewSignature), reinterpret_cast<void*>(&HookedCameraView), reinterpret_cast<void**>(&gOriginalCameraView) },
+        InputHook{ ResolveInputTarget(kMousePublishRva, kMousePublishSignature), reinterpret_cast<void*>(&HookedMousePublish), reinterpret_cast<void**>(&gOriginalMousePublish) },
+        InputHook{ ResolveInputTarget(kInputPacingRva, kInputPacingSignature), reinterpret_cast<void*>(&HookedInputPacing), reinterpret_cast<void**>(&gOriginalInputPacing) },
+    };
+    for (const InputHook& hook : hooks)
+    {
+        if (hook.target == nullptr)
+        {
+            return;
+        }
+    }
+    gInputFrameEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    gInputPassEvent  = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    bool installed   = gInputFrameEvent != nullptr && gInputPassEvent != nullptr;
+    for (const InputHook& hook : hooks)
+    {
+        installed = installed && MH_CreateHook(hook.target, hook.detour, hook.original) == MH_OK;
+    }
+    for (const InputHook& hook : hooks)
+    {
+        installed = installed && MH_EnableHook(hook.target) == MH_OK;
+    }
+    if (!installed)
+    {
+        for (const InputHook& hook : hooks)
+        {
+            MH_RemoveHook(hook.target);
+        }
+    }
+}
+
+void NotifyInputFrame()
+{
+    if (gInputFrameEvent == nullptr)
+    {
+        return;
+    }
+    // The next frame reads the cursor position that this pass publishes.
+    const bool waitForPass = gInputLoopWaiting.load(std::memory_order_acquire);
+    if (waitForPass)
+    {
+        ResetEvent(gInputPassEvent);
+    }
+    SetEvent(gInputFrameEvent);
+    if (waitForPass)
+    {
+        WaitForSingleObject(gInputPassEvent, kInputPassTimeoutMs);
+    }
+}
 
 void ConfigureBuiltInHotkeys(bool fillMode, bool fps)
 {
