@@ -169,7 +169,7 @@ rule that floats the window, see the
 | `install-dependencies.sh` | Dependency checker and installer. |
 | `Makefile` | `make install` and `make uninstall` targets. |
 | `.bahamut-launcher-package` | Package marker described above. |
-| `bahamut-loader.exe`, `bahamut.dll` | Client loader and module used inside Wine. |
+| `bahamut-loader.exe`, `bahamut-input-probe.exe`, `bahamut.dll` | Client loader and module used inside Wine. |
 | `plugins/`, `addons/` | Shipped native plugins, addons, and official DAT package. |
 | `scripts/` | Seed for the default script file. |
 | `share/` | Menu entry and icons installed by `install.sh`. |
@@ -187,3 +187,9 @@ rule that floats the window, see the
 
 Read `LICENSE.md` for the launcher license and `licenses/` for third-party
 notices.
+
+Wine controller support needs the host 64-bit SDL2 library. The dependency
+installer includes SDL2; automatic setup runs the packaged input probe inside
+the game prefix. With the packaged client extension loaded, controllers can be
+connected and switched while the game runs. Press a button or deliberately move
+a stick on the pad you want to use. See [controller settings](https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/configuration.md#controller-settings).

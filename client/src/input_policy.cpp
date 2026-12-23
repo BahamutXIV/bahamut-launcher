@@ -16,6 +16,51 @@ InputRepeatCounts ScaleInputRepeat(float pollMilliseconds)
     return { static_cast<std::uint8_t>(first - 1), static_cast<std::uint8_t>(first - every) };
 }
 
+int ControllerActivitySelection::Update(
+    const std::array<ControllerActivity, kXInputControllerCount>& controllers,
+    int                                                           preferred)
+{
+    if (active_ < 0 || !controllers[static_cast<std::size_t>(active_)].connected)
+    {
+        active_ = -1;
+        if (preferred >= 0 && preferred < static_cast<int>(controllers.size()) && controllers[preferred].connected)
+            active_ = preferred;
+        else
+            for (std::size_t index = 0; index < controllers.size(); ++index)
+                if (controllers[index].connected)
+                {
+                    active_ = static_cast<int>(index);
+                    break;
+                }
+    }
+
+    int  changed       = -1;
+    bool activeChanged = false;
+    for (std::size_t index = 0; index < controllers.size(); ++index)
+    {
+        const auto& now    = controllers[index];
+        const auto  before = previous_[index].connected ? previous_[index].controls : 0;
+        if (now.connected && (now.controls & ~before) != 0)
+        {
+            changed       = static_cast<int>(index);
+            activeChanged = activeChanged || changed == active_;
+        }
+    }
+    if (changed >= 0 && !activeChanged)
+        active_ = changed;
+    previous_ = controllers;
+    return active_;
+}
+
+void ReleaseClientPad(ClientPadState& state, std::uint32_t previouslyHeld)
+{
+    // Preserve device count, enable flag and opaque bytes; clear axes, held,
+    // press and repeat, and deliver releases through the game's usual path.
+    for (std::size_t index = 0; index < 9; ++index)
+        state.stateDwords[index] = 0;
+    state.stateDwords[6] = previouslyHeld;
+}
+
 int ControllerSelection::Update(
     const std::array<ControllerPresence, kControllerSlotCount>& controllers)
 {

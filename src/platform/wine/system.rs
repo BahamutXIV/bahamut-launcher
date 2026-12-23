@@ -27,8 +27,9 @@ impl WineRuntime {
         Ok(Self { wine_bin, prefix })
     }
 
-    fn configure_env(&self, cmd: &mut Command, wine_debug: Option<&str>) {
+    pub(super) fn configure_env(&self, cmd: &mut Command, wine_debug: Option<&str>) {
         cmd.env("WINEPREFIX", &self.prefix);
+        super::controller::configure_environment(cmd);
         if let Some(value) = wine_debug {
             cmd.env("WINEDEBUG", value);
         } else if std::env::var_os("WINEDEBUG").is_none() {
@@ -37,7 +38,7 @@ impl WineRuntime {
     }
 
     /// Run `wineboot --init` only when `system.reg` is absent; existing user-managed prefixes are untouched.
-    pub fn ensure_prefix_initialized(&self) -> Result<(), LaunchError> {
+    pub fn ensure_prefix_initialized(&self, controller_setup: bool) -> Result<(), LaunchError> {
         if self.prefix.join("system.reg").exists() {
             return Ok(());
         }
@@ -57,6 +58,29 @@ impl WineRuntime {
             return Err(LaunchError::WinePrefix(format!(
                 "wineboot --init exited with {status}"
             )));
+        }
+        if controller_setup {
+            match super::controller::configure(self) {
+                Ok(()) => {
+                    // wineboot installs winebus.inf defaults, so apply SDL settings
+                    // afterwards and shut down this newly created session. The next
+                    // probe/game starts the driver with those settings. Never shut
+                    // down an existing prefix or force termination of applications.
+                    let mut shutdown = Command::new(&self.wine_bin);
+                    shutdown.arg("wineboot").arg("--shutdown");
+                    self.configure_env(&mut shutdown, None);
+                    match shutdown.status() {
+                        Ok(status) if status.success() => {}
+                        result => tracing::warn!(
+                            ?result,
+                            "New Wine prefix could not shut down to reload SDL settings"
+                        ),
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Initial Wine SDL setup failed; Play will retry")
+                }
+            }
         }
         Ok(())
     }

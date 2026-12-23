@@ -13,7 +13,7 @@ installer_key="X-Bahamut-Launcher-Installer"
 move_doc="https://github.com/BahamutXIV/bahamut-launcher/blob/main/docs/troubleshooting.md#moving-a-beside-the-launcher-tree"
 icon_sizes=(48x48 128x128 256x256)
 payload_exec=(bahamut-launcher install.sh install-dependencies.sh)
-payload_files=("$marker" bahamut-loader.exe bahamut.dll LICENSE.md README.md)
+payload_files=("$marker" bahamut-loader.exe bahamut-input-probe.exe bahamut.dll LICENSE.md README.md)
 payload_dirs=(plugins addons scripts licenses share)
 # Top-level names a managed pkgdir may hold; anything else may be state.
 managed_names=("${payload_exec[@]}" "${payload_files[@]}" "${payload_dirs[@]}" "$manifest_name" "$files_name" Makefile)

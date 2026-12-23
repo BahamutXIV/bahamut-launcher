@@ -33,6 +33,10 @@ endif()
 
 add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0601)
 
+add_executable(bahamut-input-probe src/input_probe.cpp)
+target_link_libraries(bahamut-input-probe PRIVATE dinput8 dxguid shell32 advapi32)
+
+
 # lld expects module-definition internal names without the i386 underscore
 # that link.exe expects, so the tracked .def files are rewritten at configure
 # time for non-MSVC toolchains.
@@ -926,6 +930,8 @@ add_executable(bahamut-packet-capture-tests
 target_include_directories(bahamut-packet-capture-tests PRIVATE src)
 
 enable_testing()
+add_test(NAME bahamut-input-probe COMMAND bahamut-input-probe)
+set_tests_properties(bahamut-input-probe PROPERTIES PASS_REGULAR_EXPRESSION "complete" TIMEOUT 60)
 add_test(
     NAME bahamut-loader
     COMMAND bahamut-loader-tests

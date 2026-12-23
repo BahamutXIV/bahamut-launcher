@@ -147,11 +147,12 @@ sudo apt-get update
 sudo apt-get install --no-install-recommends -y \
   libwebkit2gtk-4.1-dev \
   libgtk-3-dev \
+  libsdl2-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev
 ```
 
-A built launcher needs only WebKitGTK 4.1 and GTK 3 at runtime, plus their
+A built Linux launcher needs SDL2, WebKitGTK 4.1 and GTK 3 at runtime, plus their
 GLib, libsoup, GStreamer, cairo, pango, Wayland, and X11 dependencies. Its
 dynamic dependencies include neither libayatana-appindicator nor librsvg.
 Use [`install-dependencies.sh`](../packaging/linux/install-dependencies.sh)
@@ -412,3 +413,43 @@ not prove retail client or server behavior, or compatibility across every
 Wine and operating system combination. Keep compatibility, protocol, launch
 patch, and platform claims limited to the versions and environments named
 by their sources.
+
+Linux controller regression checks:
+
+```bash
+cargo test --locked platform::wine::controller::tests
+cargo test --locked config::retail_pad::tests
+cargo test --manifest-path src-tauri/Cargo.toml --locked gamepads::
+node --test src-tauri/ui/tests/gamepad-source.test.mjs
+BAHAMUT_TEST_BROWSER=/path/to/chrome node --test --test-name-pattern=native_SDL src-tauri/ui/browser-test.mjs
+```
+
+The SDL test attaches a virtual controller inside its own process, exercises
+standard buttons, analog axes, trigger mapping, and disconnection. The browser
+test leaves the browser Gamepad API empty and verifies native SDL snapshots
+navigate Settings, honor window focus, and clear detection after disconnect.
+The Wine checks cover helper timeouts, output limits and protocol parsing.
+The mapping checks cover selection priority, custom binding preservation,
+empty-map repair, and backups.
+
+The managed Linux Wine controller driver is embedded in the launcher. Rebuild
+and verify it with the pinned llvm-mingw before changing its source; see
+[Wine controller driver](../third_party/wine-controller/README.md). Its corresponding
+source archive and LGPL license are included in Unix packages.
+
+The headless hot-plug regression exercises real Wine with process-local SDL
+virtual controllers. It never opens a window or creates host input devices:
+
+```bash
+python3 third_party/wine-controller/tests/run.py \
+  --wine /path/to/wine-11.18/bin/wine \
+  --llvm-mingw /path/to/llvm-mingw \
+  --sdl-library /absolute/path/to/libSDL2-2.0.so.0 \
+  --driver third_party/wine-controller/winebus.sys
+```
+
+It needs Linux x86_64, SDL2 development headers (2.24 or newer), `cc`, and
+`pkg-config`. Each run creates and stops only its own temporary Wine prefix.
+Omit `--driver` to demonstrate the failure with stock Wine. The fixture requires
+A, B and D-pad button reports after rapid controller replacements, rather than
+accepting device enumeration alone.

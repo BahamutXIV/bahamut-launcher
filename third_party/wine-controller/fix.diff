@@ -1,0 +1,10 @@
+--- a/dlls/winebus.sys/main.c
++++ b/dlls/winebus.sys/main.c
+@@ -471,6 +471,7 @@
+ 
+     RtlEnterCriticalSection(&device_list_cs);
+     list_remove(&ext->entry);
++    list_init(&ext->entry);
+     RtlLeaveCriticalSection(&device_list_cs);
+ }
+ 

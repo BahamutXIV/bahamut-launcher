@@ -8,6 +8,7 @@
 mod commands;
 mod diagnostics;
 mod extensions;
+mod gamepads;
 mod launcher_updates;
 mod prerequisites;
 mod presentation;
@@ -284,6 +285,7 @@ fn main() {
             );
             Ok(())
         })
+        .manage(gamepads::LauncherGamepads::start())
         .manage(ContentIpcState::default())
         .manage(GameIpcState::default())
         .manage(BackupIpcState::default())
@@ -300,6 +302,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            gamepads::get_launcher_gamepads,
             control_window,
             fit_window_to_work_area,
             get_launcher_update_status,

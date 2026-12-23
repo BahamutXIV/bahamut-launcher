@@ -44,8 +44,8 @@ pub fn launch_game(
         game_dir = %game_dir.display(),
         "resolved Wine runtime"
     );
-    runtime.ensure_prefix_initialized()?;
-    prepare_controller_pad(&runtime.prefix, options.gamepad_setup);
+    runtime.ensure_prefix_initialized(options.gamepad_setup)?;
+    prepare_controller_pad(&runtime, options);
 
     // DXVK is best-effort; None selects the wined3d fallback.
     let dxvk_overrides = dxvk::ensure_dxvk(&runtime);
@@ -87,7 +87,25 @@ pub fn launch_game(
 }
 
 /// Best effort: runs after prefix creation so Wine's cache is readable, and never blocks Play.
-fn prepare_controller_pad(prefix: &Path, enabled: bool) {
+fn prepare_controller_pad(runtime: &WineRuntime, options: &LaunchOptions) {
+    let enabled = options.gamepad_setup;
+    if enabled {
+        match super::wine::controller::probe(runtime) {
+            Ok((user_dir, pads)) => {
+                let outcome = super::controller_setup::prepare_live(
+                    &user_dir,
+                    &pads,
+                    options.preferred_gamepad,
+                );
+                tracing::info!(?outcome, "Controller automatic setup");
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Live controller probe failed; using cached selection")
+            }
+        }
+    }
+    let prefix = &runtime.prefix;
     let proc_devices = std::fs::read_to_string("/proc/bus/input/devices").ok();
     let Ok(user_dir) = crate::config::dirs::retail_user_dir() else {
         tracing::warn!("Controller pad setup = skipped (no Documents folder)");
@@ -118,12 +136,17 @@ fn plan_extension_helper(
     let contract_patches = plan_contract_patches(lobby_host)?;
     let request = artifacts.to_request(game_dir, options, &contract_patches, launch_argument);
     let dos_paths = WineDosPaths::from_prefix(prefix)?;
-    Ok(planner(
+    let mut invocation = planner(
         &request,
         &|field, path| dos_paths.map(field, path),
         &plan_wine_stability_patches(),
         WINE_HELPER_READY_TIMEOUT_MS,
-    )?)
+    )?;
+    invocation.environment.push((
+        "BAHAMUT_CONTROLLER_HOTSWAP".into(),
+        if options.gamepad_setup { "1" } else { "0" }.into(),
+    ));
+    Ok(invocation)
 }
 
 #[cfg(test)]
@@ -231,6 +254,34 @@ mod tests {
                 .map(|(_, value)| value.to_string_lossy().into_owned()),
             Some(r"C:\launcher\logs\chat".to_owned())
         );
+    }
+
+    #[test]
+    fn wine_controller_hot_swap_follows_the_automatic_setup_option() {
+        let (_temp, prefix, game_dir, artifacts) = extension_fixture();
+        for enabled in [true, false] {
+            let options = LaunchOptions {
+                gamepad_setup: enabled,
+                ..LaunchOptions::default()
+            };
+            let invocation = plan_extension_helper(
+                &prefix,
+                &game_dir,
+                "127.0.0.1",
+                "sqex0002abc!////".into(),
+                &options,
+                &artifacts,
+                plan_wine_extension_launch_ungated,
+            )
+            .unwrap();
+            let flags: Vec<_> = invocation
+                .environment
+                .iter()
+                .filter(|(key, _)| key == "BAHAMUT_CONTROLLER_HOTSWAP")
+                .map(|(_, value)| value.to_string_lossy())
+                .collect();
+            assert_eq!(flags, [if enabled { "1" } else { "0" }]);
+        }
     }
 
     /// A staged tree outside the prefix, the Linux layout, reaches the helper through the `z:` root.

@@ -529,6 +529,7 @@ const PACKAGE_NOTICE_PATHS: &[&str] = &[
 // The Gear Sets icons are optional package files installed from the pinned asset
 // manifest; a build without installed icons omits all of them.
 const CLIENT_EXTENSION_PATHS: &[&str] = &[
+    "bahamut-input-probe.exe",
     "bahamut-loader.exe",
     "bahamut.dll",
     "plugins/screenshot.dll",

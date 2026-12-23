@@ -2,31 +2,67 @@
 
 [Back to the documentation index](README.md)
 
-On SteamOS and Steam Deck, Steam Input can turn controller input into keyboard
-and mouse input. This page describes a keyboard and mouse layout for FINAL
-FANTASY XIV 1.23b that you build in Steam. The launcher ships no layout file
-and changes no Steam layouts.
+On Linux, automatic controller setup is enabled by default. Choose a Steam
+Input layout that outputs gamepad buttons and sticks. Launching directly from
+Dolphin also works with Steam's gamepad desktop layout; a Steam shortcut is not
+required. The native launcher uses SDL; the managed Wine engine also uses SDL
+and includes the controller hot-plug fix described below. Play configures
+Wine's SDL backend, enumerates controllers
+inside the game's prefix, and selects a matching device. See
+[Controller settings](configuration.md#controller-settings) for opt-out,
+backups, dependencies, and existing-prefix restart behavior.
 
-## Verification state
+Steam Controller trackpad, gyro, grip, keyboard and mouse bindings are still
+managed by Steam Input. With automatic setup and the packaged client extension,
+controllers can connect or switch during the game; press a button or deliberately
+move a stick on the controller you want to use. Steam Input needs permission to access the physical device; the launcher cannot supply missing
+host device permissions. Avoid restrictive custom SDL device filters unless
+intentional, as explicit overrides are respected.
 
-- A tester reported that keyboard and mouse bindings from a Steam Input layout
-  worked in the launcher and in the game in Gaming Mode, using a Steam
-  Controller on SteamOS 3.8.28. Per-key in-game results were not recorded.
-  Other controllers are untested.
-- The same tester reported that the game's own Gamepad option was unavailable
-  and that an action set which outputs gamepad buttons did not control the
-  game. This page does not claim a fix for that. See
-  [Controller not detected in Gaming Mode](troubleshooting.md#controller-not-detected-in-gaming-mode).
-  The opt-in [controller selection](configuration.md#controller-settings)
-  setting is untested on a Steam Deck.
-- The key assignments below follow the Type A keyboard defaults described in
-  archived documentation for the 1.x client. Whether 1.23b uses Type A by
-  default is not confirmed. The function column cites the 1.x client's Basic
-  Controls guide; no public link to it is given here, so the column cannot be
-  checked from this page. Check the assignments in the game's key
-  configuration and change the layout to match.
-- The D-pad arrow-key row was not confirmed in game. A tester's exported copy
-  of the layout had the D-pad as gamepad output instead of arrow keys.
+## Duplicate D-pad input
+
+Use gamepad mode when relying on SDL gamepad input. In a directly launched v7
+session, the tester found that the Steam Controller's keyboard mode caused each
+D-pad tap to move twice. A focused Wine input capture recorded an arrow-key
+press and an XInput D-pad press just 2–5 ms apart for the same taps. Switching
+the controller to gamepad mode stopped the duplicate input.
+
+This can also happen when a Steam Input layout sends both arrow keys and
+gamepad directions. Use a gamepad layout for native controller navigation;
+check for overlapping keyboard bindings if menu directions move twice.
+
+## Hot swapping and verification
+
+The managed Linux Wine 11.18 engine includes a controller driver fix. Wine
+previously removed the same HID device from its list twice; when a replacement
+arrived between those operations, it could disappear from enumeration and never
+start sending input. The fix makes repeated removal safe. The launcher installs
+it in a separate engine cache and preserves the upstream engine. A
+`BAHAMUT_WINE` override or system Wine fallback is used unchanged and does not
+receive this fix.
+
+On 2026-12-21, the tester confirmed USB PowerA Switch → Steam Controller in
+gamepad mode → wired DualShock 3 → Steam Controller all controlled the running
+game in one session. That test used v8's native launcher and game input code
+with the corrected Wine driver. It establishes those physical handoffs; other
+controller models, gameplay features, and Steam Deck still need verification.
+
+A headless regression uses process-local SDL virtual controllers and the real
+Wine PnP/XInput stack. It rapidly removes and replaces devices, then checks
+button delivery from all three models. Stock Wine 11.18 and 11.23 lost input
+in this sequence; the corrected driver passes. See the
+[driver source and build recipe](../third_party/wine-controller/README.md).
+
+The launcher retains v8's controller selection and hot-swap behavior. Later
+experimental retail-record and Steam-detection workarounds were removed. The
+fix does not require starting the game with a particular controller attached.
+The retail game on the test host freezes when it loses focus, so in-game input
+checks must run without opening or focusing another window.
+
+## Keyboard and mouse layout
+
+A keyboard/mouse Steam Input layout remains an alternative. Its Type A key
+assignments below are unverified against 1.23b: check the game's configuration.
 
 ## Set up
 

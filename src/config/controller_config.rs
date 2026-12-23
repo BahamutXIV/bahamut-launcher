@@ -19,7 +19,7 @@ const PAD_SETUP_KEY: &str = "pad_setup";
 ///
 /// `pad_setup` lets a Linux launch write a matching retail `config.pad`
 /// controller selection before Play.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ControllerConfig {
     pub pad_setup: bool,
 }
@@ -34,6 +34,12 @@ pub enum ControllerConfigError {
     Io(#[from] io::Error),
     #[error("could not resolve controller configuration: {0}")]
     Directory(#[from] dirs::ConfigDirError),
+}
+
+impl Default for ControllerConfig {
+    fn default() -> Self {
+        Self { pad_setup: true }
+    }
 }
 
 impl ControllerConfig {
@@ -111,7 +117,7 @@ impl ControllerConfig {
             }
         }
         let pad_setup = match pad_setup {
-            None => false,
+            None => Self::default().pad_setup,
             Some(value) => value
                 .parse::<bool>()
                 .map_err(|_| ControllerConfigError::Invalid {
@@ -178,16 +184,16 @@ mod tests {
         let path = dir.path().join("config").join("controller.ini");
         assert_eq!(
             ControllerConfig::load_from(&path).unwrap(),
-            ControllerConfig { pad_setup: false }
+            ControllerConfig { pad_setup: true }
         );
         assert!(!path.exists());
         assert!(!path.parent().unwrap().exists());
     }
 
     #[test]
-    fn empty_text_and_missing_key_default_to_off() {
-        assert!(!parse("").unwrap().pad_setup);
-        assert!(!parse("[controller]\n").unwrap().pad_setup);
+    fn empty_text_and_missing_key_default_to_on() {
+        assert!(parse("").unwrap().pad_setup);
+        assert!(parse("[controller]\n").unwrap().pad_setup);
     }
 
     #[test]

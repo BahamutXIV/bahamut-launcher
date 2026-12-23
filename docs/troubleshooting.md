@@ -408,10 +408,18 @@ Close the retail configuration utility and game before restoring.
 
 ## Controller not detected in Gaming Mode
 
-This section applies to the Flatpak package started from Steam. The cause of
-the game's Gamepad option being unavailable there is not established, so these
-steps collect information and rule out known traps rather than fix it.
+Automatic Linux controller setup configures Wine's SDL backend and selects an
+attached controller before launch. If an existing prefix was already running
+when settings changed, close its Wine programs and relaunch. For Steam
+Controller or Steam Deck, launch through Steam with Steam Input enabled and a
+gamepad-output layout. Physical-device validation remains pending.
 
+These checks also apply to the Flatpak package started from Steam.
+
+- If each D-pad tap moves twice, use gamepad mode and check for overlapping
+  arrow-key bindings. A keyboard-mode Steam Controller can send keyboard and
+  SDL gamepad navigation together. See
+  [Duplicate D-pad input](steam-controller.md#duplicate-d-pad-input).
 - Check which Steam action set is active. A gamepad-style template's Default
   set outputs gamepad buttons and is active at launch. See
   [Steam controller layouts](steam-controller.md).
@@ -456,13 +464,14 @@ steps collect information and rule out known traps rather than fix it.
   without the Wine comparison, plus the game's stored `input_mode` value as
   read when the launcher started. None of these lines contain device
   identities or paths.
-- To let Play write a matching selection, turn on **Force Auto-Detect
-  Gamepad** on the Gamepad Settings screen's Steam Deck card, then choose
-  **Play**. If Wine has not seen the controller in the launcher's prefix
-  before, it records it during that run and the next Play can select it.
-  The `Controller pad setup =` line reports what Play did. See [Controller settings](configuration.md#controller-settings)
-  for the rules, the `config.pad.bak` backup, and how to undo it. Whether
-  this makes the game's Gamepad option available is unverified.
+- **Force Auto-Detect Gamepad** defaults to on for Linux. Check that an older
+  saved `controller.ini` has not explicitly disabled it. Play logs
+  `Controller live candidates =` when the Wine-side probe succeeds. A probe
+  failure logs its reason and uses the older cache-based selection fallback.
+  See [Controller settings](configuration.md#controller-settings) for backups,
+  supported routes, and opt-out. A native archive needs 64-bit SDL2 installed;
+  the Flatpak includes it. Unknown DirectInput devices can still require manual
+  button mapping. Connect controllers before Play.
 
 ## Retail game settings
 

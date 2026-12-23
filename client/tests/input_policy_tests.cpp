@@ -71,6 +71,65 @@ bool client_pad_state_is_published_without_mutation()
     return first.state.stateDwords[4] == 0x2010 && first.state.stateDwords[9] == 41 && first.state.stateFlag == 1 && first.state.opaque == std::array<std::uint8_t, 3>{ 2, 3, 4 };
 }
 
+bool controller_hot_swap_uses_deliberate_activity()
+{
+    ControllerActivitySelection                            selection;
+    std::array<ControllerActivity, kXInputControllerCount> pads{};
+    if (selection.Update(pads) != -1)
+        return false;
+    pads[2] = { true, 0 };
+    if (selection.Update(pads) != 2)
+        return false;
+    pads[0] = { true, 0 };
+    if (selection.Update(pads) != 2)
+        return false; // Idle arrival does not steal.
+    pads[0].controls = 1;
+    if (selection.Update(pads) != 0)
+        return false;
+    pads[2].controls = 2;
+    if (selection.Update(pads) != 2)
+        return false;
+    if (selection.Update(pads) != 2)
+        return false; // Old held input stays put.
+    pads[2].controls = 0;
+    if (selection.Update(pads) != 2)
+        return false; // Releasing is not activity.
+    pads[0].controls = 4;
+    pads[2].controls = 8;
+    if (selection.Update(pads) != 2)
+        return false; // Simultaneous mirrored input.
+    pads[2].connected = false;
+    if (selection.Update(pads) != 0)
+        return false;
+    pads[0].connected = false;
+    if (selection.Update(pads) != -1)
+        return false;
+    pads[3] = { true, 1u << 18 };
+    if (selection.Update(pads) != 3)
+        return false;
+    ControllerActivitySelection initial;
+    pads[0]          = { true, 0 };
+    pads[3].controls = 0;
+    return initial.Update(pads, 3) == 3;
+}
+
+bool controller_hot_swap_releases_buttons_and_axes()
+{
+    ClientPadState state{};
+    state.stateDwords.fill(0xffffffff);
+    state.stateDwords[9] = 4;
+    state.stateFlag      = 1;
+    state.opaque         = { 1, 2, 3 };
+    ReleaseClientPad(state, 0x120);
+    for (std::size_t index = 0; index < 9; ++index)
+        if (state.stateDwords[index] != (index == 6 ? 0x120u : 0u))
+            return false;
+    if (state.stateDwords[9] != 4 || state.stateFlag != 1 || state.opaque != std::array<std::uint8_t, 3>{ 1, 2, 3 })
+        return false;
+    ReleaseClientPad(state, 0);
+    return state.stateDwords[6] == 0;
+}
+
 int main()
 {
     ControllerSelection                                  selection;
@@ -102,6 +161,11 @@ int main()
         return 7;
     if (!client_pad_state_is_published_without_mutation())
         return 8;
+
+    if (!controller_hot_swap_uses_deliberate_activity())
+        return 9;
+    if (!controller_hot_swap_releases_buttons_and_axes())
+        return 10;
 
     std::cout << "input policy tests passed: controller selection, "
                  "input_hook_routes_release_and_text_focus, "

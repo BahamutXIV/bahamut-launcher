@@ -178,6 +178,8 @@ pub struct LaunchOptions {
     pub extension_artifacts: Option<ExtensionArtifacts>,
     /// Linux only: write a matching retail `config.pad` controller selection before launch.
     pub gamepad_setup: bool,
+    /// Linux only: native SDL controller used in the launcher before Play.
+    pub preferred_gamepad: Option<crate::config::retail_pad::PadDeviceId>,
     /// `ServerProfile::stable_id` passed to client extensions; empty when unknown.
     pub server_id: String,
 }
