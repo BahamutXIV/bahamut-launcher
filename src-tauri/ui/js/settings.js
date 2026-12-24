@@ -200,6 +200,9 @@ function renderLauncherBehavior(view) {
   document.querySelectorAll('[data-launcher-setting-choice="native_resolution_override"]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.launcherSettingValue === String(view.native_resolution_override)));
   });
+  document.querySelectorAll('[data-launcher-setting-choice="frame_rate"]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.launcherSettingValue === String(view.frame_rate)));
+  });
 }
 
 let clientKind = 'retail';
@@ -316,6 +319,14 @@ function queueNativeResolutionOverrideUpdate(nativeResolutionOverride, target) {
     'set_native_resolution_override',
   );
 }
+function queueFrameRateUpdate(frameRate, target) {
+  return queueLauncherSettingUpdate(
+    () => invoke('set_frame_rate', { frameRate }),
+    target,
+    'save Frame Rate',
+    'set_frame_rate',
+  );
+}
 function queueLauncherSettingUpdate(save, target, action, context) {
   const token = feedbackToken(target || activeSettingsCard());
   clearFeedback(token);
@@ -429,4 +440,4 @@ function renderServerSettings(serverSettings) {
   if (home.token) showFeedback(feedbackToken('#profile-server-select'), 'Log out before changing server profiles.');
 }
 
-export { renderChoice, setNestedValue, renderGameSettings, renderBorderlessMonitorSettings, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, renderLauncherBehavior, renderGameSettingProgress, queueGameSettingsUpdate, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, queueClientKindUpdate };
+export { renderChoice, setNestedValue, renderGameSettings, renderBorderlessMonitorSettings, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, renderLauncherBehavior, renderGameSettingProgress, queueGameSettingsUpdate, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queueFrameRateUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, queueClientKindUpdate };

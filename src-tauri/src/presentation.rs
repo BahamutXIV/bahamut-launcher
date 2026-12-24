@@ -256,6 +256,7 @@ pub(crate) struct GameSettingsView {
 pub(crate) struct LauncherBehaviorView {
     pub(crate) close_on_game_start: bool,
     pub(crate) native_resolution_override: bool,
+    pub(crate) frame_rate: u8,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

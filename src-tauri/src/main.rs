@@ -37,7 +37,7 @@ use commands::{
     record_ui_failure, register, reorder_dat_package, reset_install, restore_backup,
     resume_game_repair, resume_install, save_server_profile, set_addon_enabled,
     set_borderless_monitor, set_camera_zoom_selection, set_close_on_game_start,
-    set_dat_package_enabled, set_discord_rpc_enabled, set_game_settings,
+    set_dat_package_enabled, set_discord_rpc_enabled, set_frame_rate, set_game_settings,
     set_native_resolution_override, set_object_distance_selection, set_screenshot_enabled,
     set_selected_server, set_xhbar_enabled, start_game_repair, validate_session,
 };
@@ -337,6 +337,7 @@ fn main() {
             get_pad_setup,
             set_pad_setup,
             set_native_resolution_override,
+            set_frame_rate,
             launch_config_tool,
             config_tool_supported,
             get_server_settings,

@@ -190,6 +190,7 @@ fn launch_retail_client(
         verbose_wine_debug: config.preferences.developer.enable_verbose_wine_debug,
         display_mode: config.preferences.game.display_mode,
         borderless_monitor: config.preferences.launcher.borderless_monitor.clone(),
+        frame_rate: config.preferences.launcher.frame_rate,
         extension_artifacts,
         gamepad_setup: launch_gamepad_setup(cfg!(target_os = "linux"), ControllerConfig::load()),
         preferred_gamepad,

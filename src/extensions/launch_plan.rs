@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::config::preferences::{DisplayMode, ScreenshotFormat, ScreenshotHotkey};
-use crate::launcher::pe_patch::PePatch;
+use crate::launcher::pe_patch::{PePatch, frame_rate_patches};
 
 use super::helper::{HelperPlanError, path_arg, reject_empty, validate_helper_path};
 use super::identity::{IdentityGateError, IdentityMismatch, gate_install};
@@ -71,6 +71,7 @@ pub struct ExtensionLaunchRequest {
     pub xhbar_enabled: bool,
     pub display_mode: DisplayMode,
     pub borderless_monitor: Option<String>,
+    pub frame_rate: u8,
     pub server_utc_patch: Vec<u8>,
     pub lobby_host_patch: Vec<u8>,
     pub launch_argument: String,
@@ -110,7 +111,7 @@ pub fn plan_extension_launch(
 /// Plan the helper for a Wine backend: `program` and `current_dir` stay host
 /// paths for `wine`, every path the helper reads goes through `guest`, and the
 /// Wine-only `--patch`, `--timeout-ms`, and `--wait-for-client` arguments follow
-/// the shared ten. Wine has no borderless monitor contract, so a borderless
+/// the shared fourteen. Wine has no borderless monitor contract, so a borderless
 /// request is planned with windowed semantics.
 pub fn plan_wine_extension_launch(
     request: &ExtensionLaunchRequest,
@@ -249,7 +250,7 @@ fn helper_args(
     client_path: OsString,
     client_module_path: OsString,
 ) -> Vec<OsString> {
-    let mut args = Vec::with_capacity(10);
+    let mut args = Vec::with_capacity(14);
     push_path_arg(&mut args, ARG_CLIENT, client_path);
     push_path_arg(&mut args, ARG_MODULE, client_module_path);
     args.push(ARG_SERVER_UTC.into());
@@ -258,6 +259,10 @@ fn helper_args(
     args.push(encode_hex(&request.lobby_host_patch).into());
     args.push(ARG_LAUNCH_ARGUMENT.into());
     args.push(request.launch_argument.clone().into());
+    for patch in frame_rate_patches(request.frame_rate) {
+        args.push(ARG_PATCH.into());
+        args.push(encode_patch_argument(&patch).into());
+    }
     args
 }
 
@@ -452,6 +457,7 @@ mod tests {
             xhbar_enabled: false,
             display_mode: DisplayMode::Windowed,
             borderless_monitor: None,
+            frame_rate: 120,
             server_utc_patch: vec![0xB8, 0x12, 0xE8, 0xE0, 0x50],
             lobby_host_patch: b"127.0.0.1\0".to_vec(),
             launch_argument: "sqex0002abc!////".to_owned(),
@@ -476,6 +482,15 @@ mod tests {
         assert_eq!(args[7], "3132372E302E302E3100");
         assert_eq!(args[8], "--launch-argument");
         assert_eq!(args[9], request().launch_argument);
+        assert_eq!(
+            &args[10..],
+            [
+                "--patch",
+                "000E8D97:BD7800000090",
+                "--patch",
+                "000E8F6A:EB06"
+            ]
+        );
         assert_eq!(invocation.environment.len(), 25);
         assert_eq!(invocation.environment[0].0, STARTUP_SCRIPT_ENVIRONMENT);
         assert_eq!(invocation.environment[0].1, request().startup_script_path);
@@ -744,6 +759,10 @@ mod tests {
                 "3132372E302E302E3100",
                 "--launch-argument",
                 "sqex0002abc!////",
+                "--patch",
+                "000E8D97:BD7800000090",
+                "--patch",
+                "000E8F6A:EB06",
                 "--patch",
                 "00648BBF:FF1564E1F3008D6424FC909090909090",
                 "--patch",

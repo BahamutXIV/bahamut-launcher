@@ -558,7 +558,10 @@ mod tests {
             &game_dir,
             "127.0.0.1",
             "sqex0002abc!////".into(),
-            &LaunchOptions::default(),
+            &LaunchOptions {
+                frame_rate: 60,
+                ..LaunchOptions::default()
+            },
             &artifacts,
             plan_wine_extension_launch_ungated,
         )
@@ -582,6 +585,10 @@ mod tests {
                 "--launch-argument",
                 "sqex0002abc!////",
                 "--patch",
+                "000E8D97:BD3C00000090",
+                "--patch",
+                "000E8F6A:EB06",
+                "--patch",
                 "00648BBF:FF1564E1F3008D6424FC909090909090",
                 "--patch",
                 "00492550:85C9740E8B49048B018B5014FFD28A08EB0230C98B4424048808C20400",
@@ -592,7 +599,7 @@ mod tests {
                 "--wait-for-client",
             ]
         );
-        assert_eq!(args.len(), 19);
+        assert_eq!(args.len(), 23);
         assert_eq!(invocation.program, artifacts.helper_path);
         assert_eq!(invocation.current_dir, game_dir);
         assert_eq!(

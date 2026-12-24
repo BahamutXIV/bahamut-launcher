@@ -225,8 +225,8 @@ mod tests {
         )
         .unwrap();
         let args = string_args(&invocation);
-        // Ten shared arguments, three stability patches, then the two Wine-only options.
-        assert_eq!(args.len(), 19);
+        // Fourteen shared arguments, three stability patches, then the two Wine-only options.
+        assert_eq!(args.len(), 23);
         assert_eq!(
             &args[..4],
             [
@@ -241,9 +241,9 @@ mod tests {
         assert_eq!(&args[8..10], [ARG_LAUNCH_ARGUMENT, "sqex0002abc!////"]);
         assert_eq!(
             args.iter().filter(|arg| arg.as_str() == ARG_PATCH).count(),
-            3
+            5
         );
-        assert_eq!(&args[16..], [ARG_TIMEOUT_MS, "10000", ARG_WAIT_FOR_CLIENT]);
+        assert_eq!(&args[20..], [ARG_TIMEOUT_MS, "10000", ARG_WAIT_FOR_CLIENT]);
         assert_eq!(invocation.program, artifacts.helper_path);
         assert_eq!(invocation.current_dir, game_dir);
         assert_eq!(
