@@ -494,6 +494,7 @@ pub struct LauncherSection {
     pub download_cache_dir: Option<PathBuf>,
     /// Optional Windows monitor device-interface identity for borderless mode.
     pub borderless_monitor: Option<String>,
+    pub frame_rate: u8,
     pub client_kind: ClientKind,
     /// Replaces the packaged native client. Only an absolute path starts.
     pub native_client_path: Option<PathBuf>,
@@ -516,6 +517,7 @@ impl Default for LauncherSection {
             content_root: None,
             download_cache_dir: None,
             borderless_monitor: None,
+            frame_rate: 60,
             client_kind: ClientKind::Retail,
             native_client_path: None,
         }

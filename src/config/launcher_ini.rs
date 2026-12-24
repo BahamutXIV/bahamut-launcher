@@ -210,6 +210,7 @@ impl LauncherConfig {
                 "content_root",
                 "download_cache_dir",
                 "borderless_monitor",
+                "frame_rate",
                 "client_kind",
                 "native_client_path",
             ],
@@ -233,6 +234,9 @@ impl LauncherConfig {
         preferences.launcher.content_root = optional_string(launcher, "content_root");
         preferences.launcher.download_cache_dir = optional_path(launcher, "download_cache_dir");
         preferences.launcher.borderless_monitor = optional_string(launcher, "borderless_monitor");
+        if launcher.contains_key("frame_rate") {
+            preferences.launcher.frame_rate = parse_u8(launcher, "launcher", "frame_rate")?;
+        }
         preferences.launcher.client_kind = match launcher.get("client_kind") {
             Some(value) => {
                 value
@@ -294,6 +298,9 @@ impl LauncherConfig {
             p.launcher.borderless_monitor.as_deref(),
         );
         // Written only when set: a launcher without these keys rejects a file that names them.
+        if p.launcher.frame_rate != 60 {
+            let _ = writeln!(out, "frame_rate = {}", p.launcher.frame_rate);
+        }
         if p.launcher.client_kind != ClientKind::Retail {
             let _ = writeln!(out, "client_kind = {}", p.launcher.client_kind);
         }
@@ -376,6 +383,13 @@ impl LauncherConfig {
             if let Some(value) = value {
                 validate_ini_value(key, value)?;
             }
+        }
+        if !matches!(self.preferences.launcher.frame_rate, 30 | 60 | 120) {
+            return Err(LauncherConfigError::Invalid {
+                section: "launcher".into(),
+                key: "frame_rate",
+                message: "expected 30, 60, or 120".into(),
+            });
         }
         if let Some(id) = &self.preferences.launcher.borderless_monitor
             && !valid_borderless_monitor_id(id)

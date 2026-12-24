@@ -66,6 +66,7 @@ pub(crate) fn get_launcher_behavior() -> Result<LauncherBehaviorView, String> {
     Ok(LauncherBehaviorView {
         close_on_game_start: config.preferences.launcher.close_on_game_start,
         native_resolution_override: config.preferences.launcher.native_resolution_override,
+        frame_rate: config.preferences.launcher.frame_rate,
     })
 }
 
@@ -80,6 +81,7 @@ pub(crate) fn set_close_on_game_start(
     Ok(LauncherBehaviorView {
         close_on_game_start: config.preferences.launcher.close_on_game_start,
         native_resolution_override: config.preferences.launcher.native_resolution_override,
+        frame_rate: config.preferences.launcher.frame_rate,
     })
 }
 
@@ -94,6 +96,20 @@ pub(crate) fn set_native_resolution_override(
     Ok(LauncherBehaviorView {
         close_on_game_start: config.preferences.launcher.close_on_game_start,
         native_resolution_override: config.preferences.launcher.native_resolution_override,
+        frame_rate: config.preferences.launcher.frame_rate,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn set_frame_rate(frame_rate: u8) -> Result<LauncherBehaviorView, String> {
+    let config = update_launcher_config(|config| {
+        config.preferences.launcher.frame_rate = frame_rate;
+        Ok(())
+    })?;
+    Ok(LauncherBehaviorView {
+        close_on_game_start: config.preferences.launcher.close_on_game_start,
+        native_resolution_override: config.preferences.launcher.native_resolution_override,
+        frame_rate: config.preferences.launcher.frame_rate,
     })
 }
 

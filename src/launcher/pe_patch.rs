@@ -112,6 +112,27 @@ pub fn affinity_reset_skip_patch() -> PePatch {
     }
 }
 
+/// RVA of `mov ebp, [esi+0x424]`, which loads the frame limiter's target rate.
+pub const FRAME_RATE_PATCH_RVA: u32 = 0x000E_8D97;
+
+/// RVA of the frame limiter's `Sleep(1)`, reached only when a frame is already late.
+pub const LATE_FRAME_SLEEP_SKIP_RVA: u32 = 0x000E_8F6A;
+
+/// `mov ebp, frame_rate; nop` bypasses the client's own 60 fps maximum;
+/// `jmp short +0x06` skips the late-frame `push 1; call [Sleep]`.
+pub fn frame_rate_patches(frame_rate: u8) -> [PePatch; 2] {
+    [
+        PePatch {
+            rva: FRAME_RATE_PATCH_RVA,
+            bytes: vec![0xBD, frame_rate, 0x00, 0x00, 0x00, 0x90],
+        },
+        PePatch {
+            rva: LATE_FRAME_SLEEP_SKIP_RVA,
+            bytes: vec![0xEB, 0x06],
+        },
+    ]
+}
+
 // Wine-path stability patches.
 
 /// RVA of the indirect `call *[..] ; movl $0, [0]` block in the client's fatal-assert handler.

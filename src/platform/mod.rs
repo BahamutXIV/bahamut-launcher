@@ -157,6 +157,7 @@ impl ExtensionArtifacts {
             xhbar_enabled: self.xhbar_enabled,
             display_mode: options.display_mode,
             borderless_monitor: options.borderless_monitor.clone(),
+            frame_rate: options.frame_rate,
             server_utc_patch: contract_patches[0].bytes.clone(),
             lobby_host_patch: contract_patches[1].bytes.clone(),
             launch_argument,
@@ -174,6 +175,8 @@ pub struct LaunchOptions {
     pub display_mode: DisplayMode,
     /// Optional Windows display-interface identity used by borderless mode.
     pub borderless_monitor: Option<String>,
+    /// Frame limiter target in frames per second.
+    pub frame_rate: u8,
     /// `None` launches the game without extensions.
     pub extension_artifacts: Option<ExtensionArtifacts>,
     /// Linux only: write a matching retail `config.pad` controller selection before launch.

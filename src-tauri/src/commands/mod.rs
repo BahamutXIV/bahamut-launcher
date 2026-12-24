@@ -33,8 +33,8 @@ pub(crate) use repair::{
 pub(crate) use settings::{
     config_tool_supported, get_borderless_monitors, get_client_kind, get_game_settings,
     get_launcher_behavior, get_server_settings, launch_config_tool, save_server_profile,
-    set_borderless_monitor, set_client_kind, set_close_on_game_start, set_game_settings,
-    set_native_resolution_override, set_selected_server,
+    set_borderless_monitor, set_client_kind, set_close_on_game_start, set_frame_rate,
+    set_game_settings, set_native_resolution_override, set_selected_server,
 };
 pub(crate) use support::{
     create_backup, get_launcher_log, open_external, open_launcher_log, record_ui_failure,

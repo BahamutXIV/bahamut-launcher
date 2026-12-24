@@ -235,7 +235,7 @@ function evaluateScript() {
       gameStatusDelayMs: 0,
       launchDelayMs: 0,
       launchError: null,
-      launcherBehavior: { close_on_game_start: true, native_resolution_override: false },
+      launcherBehavior: { close_on_game_start: true, native_resolution_override: false, frame_rate: 60 },
       padSetup: { supported:false, enabled:false },
       failPadSetupWrite: false,
       borderlessMonitors: {
@@ -508,6 +508,10 @@ function evaluateScript() {
       }
       if (command === 'set_native_resolution_override') {
         state.launcherBehavior.native_resolution_override = args.nativeResolutionOverride;
+        return { ...state.launcherBehavior };
+      }
+      if (command === 'set_frame_rate') {
+        state.launcherBehavior.frame_rate = args.frameRate;
         return { ...state.launcherBehavior };
       }
       if (command === 'get_game_settings') return structuredClone(state.gameSettings);
@@ -1953,8 +1957,8 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
       return label + ':' + (binding ? (control.dataset.launcherSettingChoice || control.dataset.clientKindChoice ? 'launcher.' + binding : binding) : 'monitor.selected');
     }).join(','));
     const generalBindings = cardBindings(generalCards);
-    if (generalCards.length !== 2 || generalLabels.join('|') !== 'Close Launcher on Game Start,Game Client,Hardware Mouse,Sound,Always Play Sound|Display Mode,Borderless Monitor,Window Resolution,Native Resolution Override') throw new Error('General settings did not use the intended row order: ' + generalLabels.join('|'));
-    if (generalBindings.join('|') !== 'Close Launcher on Game Start:launcher.close_on_game_start,Game Client:launcher.client_kind,Hardware Mouse:graphics.hardware_mouse,Sound:audio.enabled,Always Play Sound:audio.play_in_background|Display Mode:display_mode,Borderless Monitor:monitor.selected,Window Resolution:resolution,Native Resolution Override:launcher.native_resolution_override') throw new Error('General settings labels are not bound to the intended owners: ' + generalBindings.join('|'));
+    if (generalCards.length !== 2 || generalLabels.join('|') !== 'Close Launcher on Game Start,Game Client,Hardware Mouse,Sound,Always Play Sound|Display Mode,Borderless Monitor,Window Resolution,Native Resolution Override,Frame Rate') throw new Error('General settings did not use the intended row order: ' + generalLabels.join('|'));
+    if (generalBindings.join('|') !== 'Close Launcher on Game Start:launcher.close_on_game_start,Game Client:launcher.client_kind,Hardware Mouse:graphics.hardware_mouse,Sound:audio.enabled,Always Play Sound:audio.play_in_background|Display Mode:display_mode,Borderless Monitor:monitor.selected,Window Resolution:resolution,Native Resolution Override:launcher.native_resolution_override,Frame Rate:launcher.frame_rate') throw new Error('General settings labels are not bound to the intended owners: ' + generalBindings.join('|'));
     if (generalCards.map(card => card.dataset.gamepadRegionOrder).join(',') !== '1,2' || getComputedStyle(generalPane.querySelector('.settings-field')).minHeight !== '76px') throw new Error('General settings card order or row spacing drifted');
     const displayModeChoices = generalPane.querySelectorAll('[data-game-setting-choice="display_mode"]');
     if (displayModeChoices.length !== 3 || !generalPane.querySelector('[data-game-setting-choice="display_mode"][data-game-setting-value="borderless"]') || !displayModeChoices[0].parentElement.classList.contains('choice-row--compact') || /Borderless Windowed|Language/.test(generalPane.textContent)) throw new Error('General settings display mode choices drifted');
@@ -3027,7 +3031,7 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     const resolutionRow = document.querySelector('#game-resolution').closest('[data-gamepad-settings-row]');
     const nativeResolutionRow = resolutionRow.nextElementSibling;
     if (!nativeResolutionRow || nativeResolutionRow.querySelector('.settings-label')?.textContent !== 'Native Resolution Override' || nativeResolutionRow.querySelectorAll('button').length !== 2) throw new Error('Native Resolution Override row did not sit directly below Window Resolution');
-    if (nativeResolutionRow.nextElementSibling?.matches('[data-gamepad-settings-row]') || document.querySelector('[data-settings-pane="general"]').textContent.includes('HUD Layouts')) throw new Error('removed HUD Layouts row is still visible');
+    if (nativeResolutionRow.nextElementSibling?.nextElementSibling?.matches('[data-gamepad-settings-row]') || document.querySelector('[data-settings-pane="general"]').textContent.includes('HUD Layouts')) throw new Error('removed HUD Layouts row is still visible');
     activateSettingsTab('graphics');
     focusAdjacentRegion(1);
     const graphicsCards = [...document.querySelectorAll('[data-settings-pane="graphics"] .settings-card')];

@@ -1,5 +1,5 @@
 import { body, launcherShell, tauriInvoke, home, settingsState, extensionState, invoke, selectedServer, normalizeLauncherLog } from './runtime.js';
-import { renderChoice, setNestedValue, queueGameSettingsUpdate, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, renderGameSettingProgress, queueClientKindUpdate } from './settings.js';
+import { renderChoice, setNestedValue, queueGameSettingsUpdate, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queueFrameRateUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, renderGameSettingProgress, queueClientKindUpdate } from './settings.js';
 import { hydrateExtensions, renderExtensionLibrary } from './extensions.js';
 import { repairState, refreshGameRepairStatus, startGameRepair, controlGameRepair } from './game-repair.js';
 import { renderNews, renderHome, renderLifecycleStrip, refreshGameStatus, refreshInstallSnapshot, refreshHomeStatus, restoreSession, chooseInstallFolder, startInstall, launchGame, handleSettingsAction } from './home.js';
@@ -388,6 +388,8 @@ document.addEventListener('click', event => {
       queueLauncherBehaviorUpdate(value, launcherSettingChoice);
     } else if (launcherSettingChoice.dataset.launcherSettingChoice === 'native_resolution_override') {
       queueNativeResolutionOverrideUpdate(value, launcherSettingChoice);
+    } else {
+      queueFrameRateUpdate(Number(launcherSettingChoice.dataset.launcherSettingValue), launcherSettingChoice);
     }
   }
   const clientKindChoice = event.target.closest('[data-client-kind-choice]');
