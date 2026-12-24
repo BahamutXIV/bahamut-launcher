@@ -580,6 +580,7 @@ constexpr std::uintptr_t               kCameraViewRva       = 0x00217A80;
 constexpr std::array<std::uint8_t, 12> kCameraViewSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x64, 0x01, 0x00, 0x00 };
 constexpr std::size_t                  kCameraEyeOffset     = 0x310;
 constexpr std::size_t                  kCameraFocusOffset   = 0x320;
+constexpr std::size_t                  kCameraModeOffset    = 0x434; // 1, 3, 5, and 7 are first person.
 constexpr std::size_t                  kCameraBlendOffset   = 0x43C;
 constexpr float                        kCameraBlendTime     = 30.0F;
 constexpr float                        kCameraDragEaseMs    = 35.0F;
@@ -685,13 +686,14 @@ void EaseCameraDrag(void* camera)
     static CameraDirection previous;
     static bool            easing = false;
 
-    auto* const       bytes = static_cast<std::uint8_t*>(camera);
-    auto* const       eye   = reinterpret_cast<float*>(bytes + kCameraEyeOffset);
-    const auto* const focus = reinterpret_cast<const float*>(bytes + kCameraFocusOffset);
-    CameraDirection   next  = Normalize({ eye[0] - focus[0], eye[1] - focus[1], eye[2] - focus[2] });
-    const float       blend = *reinterpret_cast<const float*>(bytes + kCameraBlendOffset) / kCameraBlendTime;
-    const float       keep  = std::exp(-gInputPollMs.load(std::memory_order_relaxed) / kCameraDragEaseMs);
-    easing                  = easing || gCameraDragging.load(std::memory_order_relaxed);
+    auto* const     bytes = static_cast<std::uint8_t*>(camera);
+    auto* const     eye   = reinterpret_cast<float*>(bytes + kCameraEyeOffset);
+    auto* const     focus = reinterpret_cast<float*>(bytes + kCameraFocusOffset);
+    const auto      mode  = *reinterpret_cast<const std::uint32_t*>(bytes + kCameraModeOffset);
+    CameraDirection next  = Normalize({ eye[0] - focus[0], eye[1] - focus[1], eye[2] - focus[2] });
+    const float     blend = *reinterpret_cast<const float*>(bytes + kCameraBlendOffset) / kCameraBlendTime;
+    const float     keep  = std::exp(-gInputPollMs.load(std::memory_order_relaxed) / kCameraDragEaseMs);
+    easing                = easing || gCameraDragging.load(std::memory_order_relaxed);
     if (easing && blend < keep && camera == previousCamera && previous.length > 0.0F && next.length > 0.0F)
     {
         std::array<float, 3> mixed{};
@@ -708,7 +710,15 @@ void EaseCameraDrag(void* camera)
             next.unit = eased.unit;
             for (std::size_t axis = 0; axis < mixed.size(); ++axis)
             {
-                eye[axis] = focus[axis] + next.unit[axis] * next.length;
+                // First person turns around the eye; its focus is 10 yalms ahead.
+                if (mode < 8 && mode % 2 == 1)
+                {
+                    focus[axis] = eye[axis] - next.unit[axis] * next.length;
+                }
+                else
+                {
+                    eye[axis] = focus[axis] + next.unit[axis] * next.length;
+                }
             }
         }
         // Finish the last movement after the button is released.
