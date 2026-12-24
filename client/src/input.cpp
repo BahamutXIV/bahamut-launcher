@@ -767,6 +767,21 @@ constexpr std::size_t                  kCameraFocusOffset   = 0x320;
 constexpr std::size_t                  kCameraBlendOffset   = 0x43C;
 constexpr float                        kCameraBlendTime     = 30.0F;
 constexpr float                        kCameraDragEaseMs    = 35.0F;
+// FUN_00675C30: runs before a frame that redraws the map. It moves the labels but
+// leaves the picture, flagged in bit 0, to a 50 ms timer that calls FUN_006762F0.
+constexpr std::uintptr_t               kMapArrangeRva       = 0x00275C30;
+constexpr std::array<std::uint8_t, 9>  kMapArrangeSignature = { 0x83, 0xEC, 0x10, 0x56, 0x57, 0x8B, 0x7C, 0x24, 0x20 };
+constexpr std::uintptr_t               kMapPictureRva       = 0x002762F0;
+constexpr std::array<std::uint8_t, 12> kMapPictureSignature = { 0x83, 0xEC, 0x20, 0x57, 0x8B, 0xF9, 0x80, 0xBF, 0x00, 0x06, 0x00, 0x00 };
+constexpr std::size_t                  kMapPendingOffset    = 0xA68;
+// FUN_00679940: that timer's callback. Scrolling uses elapsed time, but the zoom
+// animation counts calls and is negative when idle.
+constexpr std::uintptr_t               kMapTickRva            = 0x00279940;
+constexpr std::array<std::uint8_t, 12> kMapTickSignature      = { 0x83, 0xEC, 0x18, 0x56, 0x8B, 0xF1, 0xE8, 0x85, 0xE7, 0xFF, 0xFF, 0xF6 };
+constexpr std::size_t                  kMapZoomStepOffset     = 0x604;
+constexpr std::size_t                  kMapScrollSpeedOffset  = 0x674;
+constexpr std::size_t                  kMapTickIntervalOffset = 0x9B0;
+constexpr std::uint32_t                kMapTickIntervalMs     = 50;
 
 // Longer than one frame at 30 fps, the client's lowest frame-rate setting.
 constexpr DWORD kInputFrameTimeoutMs = 40;
@@ -780,12 +795,17 @@ using ButtonRepeatFunction = unsigned(__thiscall*)(void*, unsigned, unsigned);
 using KeyRepeatFunction    = void(__thiscall*)(void*, void*, unsigned, unsigned);
 using CameraViewFunction   = void(__thiscall*)(void*, float);
 using MousePublishFunction = void(__thiscall*)(void*, const std::uint32_t*, unsigned);
+using MapArrangeFunction   = void*(__thiscall*)(void*, void*, const float*);
+using MapUpdateFunction    = void(__thiscall*)(void*);
 
 InputPacingFunction  gOriginalInputPacing  = nullptr;
 ButtonRepeatFunction gOriginalButtonRepeat = nullptr;
 KeyRepeatFunction    gOriginalKeyRepeat    = nullptr;
 MousePublishFunction gOriginalMousePublish = nullptr;
 CameraViewFunction   gOriginalCameraView   = nullptr;
+MapArrangeFunction   gOriginalMapArrange   = nullptr;
+MapUpdateFunction    gUpdateMapPicture     = nullptr;
+MapUpdateFunction    gOriginalMapTick      = nullptr;
 HANDLE               gInputFrameEvent      = nullptr;
 HANDLE               gInputPassEvent       = nullptr;
 std::atomic<bool>    gInputLoopWaiting{ false };
@@ -908,6 +928,26 @@ void __fastcall HookedCameraView(void* camera, void*, float elapsed)
     gOriginalCameraView(camera, elapsed);
 }
 
+void* __fastcall HookedMapArrange(void* map, void*, void* result, const float* size)
+{
+    if ((static_cast<const std::uint8_t*>(map)[kMapPendingOffset] & 1) != 0)
+    {
+        gUpdateMapPicture(map);
+    }
+    return gOriginalMapArrange(map, result, size);
+}
+
+void __fastcall HookedMapTick(void* map, void*)
+{
+    gOriginalMapTick(map);
+    auto* const       bytes   = static_cast<std::uint8_t*>(map);
+    const auto* const speed   = reinterpret_cast<const float*>(bytes + kMapScrollSpeedOffset);
+    const bool        zooming = *reinterpret_cast<const std::int32_t*>(bytes + kMapZoomStepOffset) >= 0;
+    const bool        scrolls = (speed[0] != 0.0F || speed[1] != 0.0F) && !zooming;
+    // Zero runs the timer on every frame.
+    *reinterpret_cast<std::uint32_t*>(bytes + kMapTickIntervalOffset) = scrolls ? 0 : kMapTickIntervalMs;
+}
+
 template <std::size_t Size>
 void* ResolveInputTarget(std::uintptr_t rva, const std::array<std::uint8_t, Size>& signature)
 {
@@ -934,6 +974,8 @@ void InstallFrameInput()
         InputHook{ ResolveInputTarget(kKeyRepeatRva, kKeyRepeatSignature), reinterpret_cast<void*>(&HookedKeyRepeat), reinterpret_cast<void**>(&gOriginalKeyRepeat) },
         InputHook{ ResolveInputTarget(kCameraViewRva, kCameraViewSignature), reinterpret_cast<void*>(&HookedCameraView), reinterpret_cast<void**>(&gOriginalCameraView) },
         InputHook{ ResolveInputTarget(kMousePublishRva, kMousePublishSignature), reinterpret_cast<void*>(&HookedMousePublish), reinterpret_cast<void**>(&gOriginalMousePublish) },
+        InputHook{ ResolveInputTarget(kMapArrangeRva, kMapArrangeSignature), reinterpret_cast<void*>(&HookedMapArrange), reinterpret_cast<void**>(&gOriginalMapArrange) },
+        InputHook{ ResolveInputTarget(kMapTickRva, kMapTickSignature), reinterpret_cast<void*>(&HookedMapTick), reinterpret_cast<void**>(&gOriginalMapTick) },
         InputHook{ ResolveInputTarget(kInputPacingRva, kInputPacingSignature), reinterpret_cast<void*>(&HookedInputPacing), reinterpret_cast<void**>(&gOriginalInputPacing) },
     };
     for (const InputHook& hook : hooks)
@@ -942,6 +984,11 @@ void InstallFrameInput()
         {
             return;
         }
+    }
+    gUpdateMapPicture = reinterpret_cast<MapUpdateFunction>(ResolveInputTarget(kMapPictureRva, kMapPictureSignature));
+    if (gUpdateMapPicture == nullptr)
+    {
+        return;
     }
     gInputFrameEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     gInputPassEvent  = CreateEventW(nullptr, FALSE, FALSE, nullptr);
