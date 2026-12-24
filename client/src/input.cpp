@@ -783,6 +783,22 @@ constexpr std::size_t                  kMapZoomStepOffset     = 0x604;
 constexpr std::size_t                  kMapScrollSpeedOffset  = 0x674;
 constexpr std::size_t                  kMapTickIntervalOffset = 0x9B0;
 constexpr std::uint32_t                kMapTickIntervalMs     = 50;
+// FUN_00A61130: reads the collision body's position, which replaces the ground
+// position its controller asked for. Down steep slopes the body lags more than 1 above it.
+constexpr std::uintptr_t               kBodyPositionRva       = 0x00661130;
+constexpr std::array<std::uint8_t, 12> kBodyPositionSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x8B, 0x49, 0x2C, 0x83, 0xEC, 0x10 };
+constexpr std::uintptr_t               kCharacterBodyVtable   = 0x00FEE210;
+constexpr std::size_t                  kBodyControllerOffset  = 0x48;
+constexpr std::size_t                  kBodyLastHeightOffset  = 0x74;
+constexpr std::size_t                  kAskedPositionOffset   = 0x10;
+constexpr float                        kMaxBodyLift           = 1.5F; // More is a drop, not a slope.
+// FUN_00660D80: picks the player's next ground height from the current one.
+constexpr std::uintptr_t               kGroundStepRva       = 0x00260D80;
+constexpr std::array<std::uint8_t, 12> kGroundStepSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x94, 0x00, 0x00, 0x00 };
+constexpr std::size_t                  kActorNodeOffset     = 0x0C;
+// FUN_00AC9770: moves the physics objects a character wears, such as a bag.
+constexpr std::uintptr_t               kMoveWornRva       = 0x006C9770;
+constexpr std::array<std::uint8_t, 10> kMoveWornSignature = { 0x55, 0x8B, 0xE9, 0x8B, 0x45, 0x08, 0x85, 0xC0, 0x56, 0x57 };
 
 // Longer than one frame at 30 fps, the client's lowest frame-rate setting.
 constexpr DWORD kInputFrameTimeoutMs = 40;
@@ -798,6 +814,9 @@ using CameraViewFunction   = void(__thiscall*)(void*, float);
 using MousePublishFunction = void(__thiscall*)(void*, const std::uint32_t*, unsigned);
 using MapArrangeFunction   = void*(__thiscall*)(void*, void*, const float*);
 using MapUpdateFunction    = void(__thiscall*)(void*);
+using BodyPositionFunction = float*(__thiscall*)(void*, float*);
+using GroundStepFunction   = void(__thiscall*)(void*, float*);
+using MoveWornFunction     = void(__thiscall*)(void*, const float*);
 
 InputPacingFunction  gOriginalInputPacing  = nullptr;
 ButtonRepeatFunction gOriginalButtonRepeat = nullptr;
@@ -807,6 +826,11 @@ CameraViewFunction   gOriginalCameraView   = nullptr;
 MapArrangeFunction   gOriginalMapArrange   = nullptr;
 MapUpdateFunction    gUpdateMapPicture     = nullptr;
 MapUpdateFunction    gOriginalMapTick      = nullptr;
+BodyPositionFunction gOriginalBodyPosition = nullptr;
+GroundStepFunction   gOriginalGroundStep   = nullptr;
+MoveWornFunction     gMoveWorn             = nullptr;
+float                gBodyHeight           = 0.0F;
+float                gDrawnHeight          = 0.0F;
 HANDLE               gInputFrameEvent      = nullptr;
 HANDLE               gInputPassEvent       = nullptr;
 std::atomic<bool>    gInputLoopWaiting{ false };
@@ -958,6 +982,72 @@ void __fastcall HookedMapTick(void* map, void*)
     *reinterpret_cast<std::uint32_t*>(bytes + kMapTickIntervalOffset) = scrolls ? 0 : kMapTickIntervalMs;
 }
 
+template <typename Function>
+Function VirtualFunction(void* object, std::size_t offset)
+{
+    return reinterpret_cast<Function>((*static_cast<void***>(object))[offset / sizeof(void*)]);
+}
+
+float* __fastcall HookedBodyPosition(void* body, void*, float* position)
+{
+    float* const result = gOriginalBodyPosition(body, position);
+    // Other bodies are too small to hold the last height.
+    if (*static_cast<const std::uintptr_t*>(body) != kCharacterBodyVtable)
+    {
+        return result;
+    }
+    auto* const bytes      = static_cast<std::uint8_t*>(body);
+    auto* const controller = *reinterpret_cast<std::uint8_t**>(bytes + kBodyControllerOffset);
+    auto&       lastHeight = *reinterpret_cast<float*>(bytes + kBodyLastHeightOffset);
+    auto* const asked      = reinterpret_cast<const float*>(controller + kAskedPositionOffset);
+    // The last height is current only for the player, whose body moves with collision.
+    if (lastHeight != result[1])
+    {
+        return result;
+    }
+    float lift = result[1] - asked[1];
+    // Against a wall, the ground is read at a point that the body never reaches.
+    if (std::abs(result[0] - asked[0]) + std::abs(result[2] - asked[2]) > 0.001F)
+    {
+        lift = std::min(lift, gBodyHeight - gDrawnHeight);
+    }
+    gBodyHeight  = result[1];
+    gDrawnHeight = result[1];
+    if (lift <= 0.0F || lift >= kMaxBodyLift)
+    {
+        return result;
+    }
+    using Getter      = void*(__thiscall*)(void*);
+    void* const actor = VirtualFunction<Getter>(controller, 0x70)(controller);
+    void* const model = VirtualFunction<Getter>(actor, 0x12C)(actor);
+    void* const worn  = model != nullptr ? VirtualFunction<Getter>(model, 0x40)(model) : nullptr;
+    if (worn != nullptr)
+    {
+        // The client already moved the worn objects with the body.
+        alignas(16) const float offset[4]{ 0.0F, -lift, 0.0F, 0.0F };
+        gMoveWorn(worn, offset);
+    }
+    result[1] -= lift;
+    lastHeight   = result[1];
+    gDrawnHeight = result[1];
+    return result;
+}
+
+void __fastcall HookedGroundStep(void* actor, void*, float* position)
+{
+    // From the drawn height, the client would refuse steps that the body has climbed.
+    if (position[1] == gDrawnHeight)
+    {
+        alignas(16) float current[4];
+        VirtualFunction<float*(__thiscall*)(void*, float*)>(actor, 0x88)(actor, current);
+        void* const node = *reinterpret_cast<void**>(static_cast<std::uint8_t*>(actor) + kActorNodeOffset);
+        current[1]       = gBodyHeight;
+        position[1]      = gBodyHeight;
+        VirtualFunction<void(__thiscall*)(void*, const float*)>(node, 0x3C)(node, current);
+    }
+    gOriginalGroundStep(actor, position);
+}
+
 template <std::size_t Size>
 void* ResolveInputTarget(std::uintptr_t rva, const std::array<std::uint8_t, Size>& signature)
 {
@@ -986,6 +1076,8 @@ void InstallFrameInput()
         InputHook{ ResolveInputTarget(kMousePublishRva, kMousePublishSignature), reinterpret_cast<void*>(&HookedMousePublish), reinterpret_cast<void**>(&gOriginalMousePublish) },
         InputHook{ ResolveInputTarget(kMapArrangeRva, kMapArrangeSignature), reinterpret_cast<void*>(&HookedMapArrange), reinterpret_cast<void**>(&gOriginalMapArrange) },
         InputHook{ ResolveInputTarget(kMapTickRva, kMapTickSignature), reinterpret_cast<void*>(&HookedMapTick), reinterpret_cast<void**>(&gOriginalMapTick) },
+        InputHook{ ResolveInputTarget(kBodyPositionRva, kBodyPositionSignature), reinterpret_cast<void*>(&HookedBodyPosition), reinterpret_cast<void**>(&gOriginalBodyPosition) },
+        InputHook{ ResolveInputTarget(kGroundStepRva, kGroundStepSignature), reinterpret_cast<void*>(&HookedGroundStep), reinterpret_cast<void**>(&gOriginalGroundStep) },
         InputHook{ ResolveInputTarget(kInputPacingRva, kInputPacingSignature), reinterpret_cast<void*>(&HookedInputPacing), reinterpret_cast<void**>(&gOriginalInputPacing) },
     };
     for (const InputHook& hook : hooks)
@@ -996,7 +1088,8 @@ void InstallFrameInput()
         }
     }
     gUpdateMapPicture = reinterpret_cast<MapUpdateFunction>(ResolveInputTarget(kMapPictureRva, kMapPictureSignature));
-    if (gUpdateMapPicture == nullptr)
+    gMoveWorn         = reinterpret_cast<MoveWornFunction>(ResolveInputTarget(kMoveWornRva, kMoveWornSignature));
+    if (gUpdateMapPicture == nullptr || gMoveWorn == nullptr)
     {
         return;
     }
