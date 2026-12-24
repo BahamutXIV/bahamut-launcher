@@ -30,6 +30,7 @@ const UI_FILES = new Map([
   ['/js/extensions.js', [new URL('./js/extensions.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/game-repair.js', [new URL('./js/game-repair.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/home.js', [new URL('./js/home.js', import.meta.url), 'text/javascript; charset=utf-8']],
+  ['/js/gamepad-source.js', [new URL('./js/gamepad-source.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/main.js', [new URL('./js/main.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/assets/theme-day.png', [DAY_THEME_ICON_PATH, 'image/png']],
   ['/assets/theme-night.png', [NIGHT_THEME_ICON_PATH, 'image/png']],
@@ -49,6 +50,9 @@ const ICON_PNG_PATH = new URL('../icons/icon.png', import.meta.url);
 const ICON_ICO_PATH = new URL('../icons/icon.ico', import.meta.url);
 const ICON_SOURCE_PATH = new URL('../icons/icon-source.png', import.meta.url);
 const BROWSER_CANDIDATES = [
+  process.env.BAHAMUT_TEST_BROWSER,
+  '/usr/bin/chromium',
+  '/usr/bin/google-chrome',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
@@ -57,7 +61,7 @@ const DEVTOOLS_CONNECT_TIMEOUT_MS = 30_000;
 const DEVTOOLS_POLL_INTERVAL_MS = 100;
 
 function browserPath() {
-  const path = BROWSER_CANDIDATES.find(candidate => existsSync(candidate));
+  const path = BROWSER_CANDIDATES.find(candidate => candidate && existsSync(candidate));
   if (!path) throw new Error('A Chromium browser (Edge or Chrome) is required for this test.');
   return path;
 }
@@ -346,6 +350,7 @@ function evaluateScript() {
       registerMode: 'success',
       backupMode: 'success',
       gamepads: [],
+      nativeGamepads: location.search === '?native-gamepad' ? [] : null,
       eventHandlers: {},
       calls: [],
     };
@@ -365,6 +370,7 @@ function evaluateScript() {
       value: () => state.gamepads,
     });
     window.__TAURI__ = { event: { listen: async (name, handler) => { state.eventHandlers[name] = handler; } }, core: { invoke: async (command, args = {}) => {
+      if (command === 'get_launcher_gamepads') return structuredClone(state.nativeGamepads);
       state.calls.push({ command, args });
       if (state.commandPlan?.command === command) {
         const plan = state.commandPlan; state.commandPlan = null;
@@ -2866,7 +2872,7 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     if (readControllerActions(sourceSwitch, controllerStates.get(24), 1).join(',') !== 'down') throw new Error('D-pad source handoff swallowed the first press');
     const mainSource = await fetch('/js/main.js').then(response => response.text());
     const gamepadConstants = [
-      ['GAMEPAD_ACTIVE_POLL_MS', '90'],
+      ['GAMEPAD_ACTIVE_POLL_MS', '16'],
       ['GAMEPAD_IDLE_POLL_MS', '250'],
       ['GAMEPAD_INITIAL_REPEAT_MS', '320'],
       ['GAMEPAD_REPEAT_MS', '120'],
@@ -3313,4 +3319,73 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     if (document.querySelector('[data-route="home"]').getAttribute('aria-selected') !== 'true') throw new Error('B did not follow the Help page back route');
   `);
 
+});
+
+
+test('native_SDL_navigates_with_no_browser_gamepads_and_respects_focus', async t => {
+  const { devtools, httpPort: port } = await setupBrowserTest(t);
+  await devtools.send('Page.navigate', { url:`http://127.0.0.1:${port}/index.html?native-gamepad` });
+  await evaluate(devtools, `new Promise(resolve => { const check = () => document.querySelector('#launcher-version')?.textContent === 'browser-test' ? resolve() : setTimeout(check, 10); check(); })`);
+  await exposeFrontendModules(devtools);
+  await evaluate(devtools, `(async () => {
+    const state = window.__launcherBrowserState;
+    if (navigator.getGamepads().length) throw new Error('browser must expose no controllers');
+    state.nativeGamepads = [{ index:7, id:'Steam Controller', axes:[0,0,0,0], buttons:Array(17).fill(false) }];
+    await window.waitForBrowserReady(() => document.querySelector('#active-controller').textContent.startsWith('Gamepad detected:'), 'native SDL controller');
+    const settings = document.querySelector('[data-route="settings"]');
+    settings.focus();
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => false;
+    state.nativeGamepads[0].buttons[0] = true;
+    await new Promise(resolve => setTimeout(resolve, 80));
+    if (document.querySelector('[data-screen="settings"][data-active]')) throw new Error('unfocused launcher consumed controller input');
+    document.hasFocus = () => true;
+    await window.waitForBrowserReady(() => document.querySelector('[data-screen="settings"][data-active]'), 'SDL A button to open Settings');
+    state.nativeGamepads[0].buttons[0] = false;
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const first = document.querySelector('[data-settings-pane="general"] input, [data-settings-pane="general"] button');
+    first.focus();
+    state.nativeGamepads[0].buttons[13] = true;
+    await window.waitForBrowserReady(() => document.activeElement !== first, 'SDL D-pad navigation');
+    state.nativeGamepads[0].buttons[13] = false;
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const focused = document.activeElement;
+    localStorage.setItem('bahamut-gamepad-enabled', 'false');
+    state.nativeGamepads[0].buttons[0] = true;
+    await new Promise(resolve => setTimeout(resolve, 80));
+    if (document.activeElement !== focused) throw new Error('disabled navigation consumed controller input');
+    state.nativeGamepads = [];
+    await window.waitForBrowserReady(() => document.querySelector('#active-controller').textContent === 'No gamepad detected.', 'SDL disconnect');
+    document.hasFocus = originalHasFocus;
+  })()`);
+});
+
+test('native_SDL_switch_controller_takes_over_while_steam_stays_connected', async t => {
+  const { devtools, httpPort: port } = await setupBrowserTest(t);
+  await devtools.send('Page.navigate', { url:`http://127.0.0.1:${port}/index.html?native-gamepad` });
+  await evaluate(devtools, `new Promise(resolve => { const check = () => document.querySelector('#launcher-version')?.textContent === 'browser-test' ? resolve() : setTimeout(check, 10); check(); })`);
+  await exposeFrontendModules(devtools);
+  await evaluate(devtools, `(async () => {
+    const state = window.__launcherBrowserState;
+    const steam = { index:7, id:'Steam Controller', active:true, axes:[0,0,0,0], buttons:Array(17).fill(false) };
+    const nintendo = { index:11, id:'PowerA NSW Wired controller', active:false, axes:[0,0,0,0], buttons:Array(17).fill(false) };
+    state.nativeGamepads = [steam, nintendo];
+    await window.waitForBrowserReady(() => document.querySelector('#active-controller').textContent.startsWith('Gamepad detected:'), 'two native controllers');
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => true;
+    document.querySelector('[data-route="settings"]').focus();
+    steam.active = false;
+    nintendo.active = true;
+    nintendo.buttons[0] = true;
+    await window.waitForBrowserReady(() => document.querySelector('[data-screen="settings"][data-active]'), 'Switch controller A button with Steam still attached');
+    if (window.__launcherModules.main.selectActiveGamepad(state.nativeGamepads, 7)?.index !== 11) throw new Error('saved Steam controller overrode the active Switch controller');
+    nintendo.buttons[0] = false;
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const first = document.querySelector('[data-settings-pane="general"] input, [data-settings-pane="general"] button');
+    first.focus();
+    nintendo.buttons[13] = true;
+    await window.waitForBrowserReady(() => document.activeElement !== first, 'Switch D-pad navigation after handoff');
+    if (state.nativeGamepads.length !== 2) throw new Error('handoff required disconnecting Steam');
+    document.hasFocus = originalHasFocus;
+  })()`);
 });

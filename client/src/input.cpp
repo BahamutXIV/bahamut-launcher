@@ -6,6 +6,7 @@
 #include "xhbar_runtime.h"
 
 #include <MinHook.h>
+#include <dbt.h>
 #include <imgui.h>
 #include <imgui_impl_win32.h>
 #include <xinput.h>
@@ -14,6 +15,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <fstream>
@@ -28,37 +30,68 @@ namespace
 
 using XInputGetStateFunction         = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using PadUpdateFunction              = void(__thiscall*)(void*);
+using PadRefreshFunction             = void(__thiscall*)(void*);
 using RetailKeyboardCallbackFunction = LRESULT(CALLBACK*)(
     HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
-constexpr unsigned int kDisconnectedControllerPollFrames = 120;
+constexpr unsigned int                  kDisconnectedControllerPollFrames = 120;
+constexpr ULONGLONG                     kControllerPollIntervalMs         = 250;
+constexpr ULONGLONG                     kControllerRefreshIntervalMs      = 1000;
+constexpr std::size_t                   kMaxPadRecords                    = 64;
+constexpr std::array<unsigned char, 24> kStandardPadMap{
+    34, 35, 32, 33, 38, 39, 36, 37, 42, 43, 40, 41, 9, 7, 6, 8, 4, 45, 2, 5, 47, 3, 0, 1
+};
 // Retail 1.23b PadDevice layout and update RVA: xivl-client-structs@25c9d48,
 // manifests/input_stack_routing.json and manifests/structs.json.
+constexpr std::uintptr_t kPadRefreshRva             = 0x00933630;
 constexpr std::uintptr_t kPadUpdateRva              = 0x009337a0;
 constexpr std::uintptr_t kRetailKeyboardCallbackRva = 0x009317e0;
 constexpr std::size_t    kPadRecordVectorOffset     = 0x1c;
 constexpr std::size_t    kPadStateOffset            = 0x28;
 constexpr std::size_t    kPadRecordSize             = 0x72c;
 constexpr std::size_t    kDirectInputDeviceOffset   = 0x724;
+constexpr std::size_t    kXInputSlotOffset          = 0x28;
+constexpr std::size_t    kPadEnabledOffset          = 0x1ce;
+constexpr std::size_t    kPadMapOffset              = 0xac;
 constexpr std::size_t    kSelectedPadRecordOffset   = 0x1c8;
+constexpr std::size_t    kPadRefreshCounterOffset   = 0x1cc;
 constexpr std::size_t    kDirectInputControllerSlot = kXInputControllerCount;
+// Wine 11.18's XInput interface, also used by its controller update thread.
+constexpr GUID kWineXInputInterface{ 0x6c53d5fd, 0x6480, 0x440f, { 0xb6, 0x18, 0x47, 0x67, 0x50, 0xc5, 0xe1, 0xa6 } };
 
-WNDPROC                                           gOriginalWindowProcedure        = nullptr;
-XInputGetStateFunction                            gXInputGetState                 = nullptr;
-PadUpdateFunction                                 gOriginalPadUpdate              = nullptr;
-RetailKeyboardCallbackFunction                    gOriginalRetailKeyboardCallback = nullptr;
-BahamutRuntimeTelemetry*                          gTelemetry                      = nullptr;
+WNDPROC                        gOriginalWindowProcedure        = nullptr;
+XInputGetStateFunction         gXInputGetState                 = nullptr;
+PadUpdateFunction              gOriginalPadUpdate              = nullptr;
+RetailKeyboardCallbackFunction gOriginalRetailKeyboardCallback = nullptr;
+BahamutRuntimeTelemetry*       gTelemetry                      = nullptr;
+
+struct ControllerHotSwap
+{
+    PadRefreshFunction                                     refresh = nullptr;
+    ControllerActivitySelection                            selection;
+    std::array<ControllerActivity, kXInputControllerCount> controllers{};
+    ULONGLONG                                              nextPoll    = 0;
+    ULONGLONG                                              nextRefresh = 0;
+    std::uint32_t                                          deviceMask  = 0;
+    std::uint32_t                                          boundRecord = 0;
+    int                                                    active      = -1;
+    bool                                                   managed     = false;
+};
+
+ControllerHotSwap                                 gHotSwap;
+std::atomic<bool>                                 gControllerDevicesChanged{ false };
 ControllerSelection                               gControllerSelection;
 ClientPadMailbox                                  gDirectInputMailbox;
 InputReleasePolicy                                gInputReleasePolicy;
 std::array<std::uint32_t, kXInputControllerCount> gControllerPacketNumbers{};
 std::array<bool, kXInputControllerCount>          gControllerConnected{};
-unsigned int                                      gControllerPollFrame = kDisconnectedControllerPollFrames - 1;
-volatile LONG                                     gOverlayVisible      = 0;
-NativePluginHost*                                 gNativePluginHost    = nullptr;
-AddonHost*                                        gAddonHost           = nullptr;
-HWND                                              gInputWindow         = nullptr;
-volatile LONG                                     gInputWindowActive   = 0;
+unsigned int                                      gControllerPollFrame          = kDisconnectedControllerPollFrames - 1;
+volatile LONG                                     gOverlayVisible               = 0;
+NativePluginHost*                                 gNativePluginHost             = nullptr;
+AddonHost*                                        gAddonHost                    = nullptr;
+HWND                                              gInputWindow                  = nullptr;
+HDEVNOTIFY                                        gControllerDeviceNotification = nullptr;
+volatile LONG                                     gInputWindowActive            = 0;
 std::atomic<bool>                                 gMenuMouse{ false };
 std::atomic<bool>                                 gMenuKeyboard{ false };
 UINT                                              gActivationMessage     = 0;
@@ -90,7 +123,7 @@ bool IsModuleCodeAddress(void* address, HMODULE expectedModule)
     return owner == expectedModule;
 }
 
-void* ResolvePadUpdateTarget()
+void* ResolvePadTarget(const char* testExport, std::uintptr_t rva)
 {
     HMODULE host = GetModuleHandleW(nullptr);
     if (host == nullptr)
@@ -107,12 +140,12 @@ void* ResolvePadUpdateTarget()
     name                = name == nullptr ? path : name + 1;
     if (_wcsicmp(name, L"bahamut-test-client.exe") == 0)
     {
-        return reinterpret_cast<void*>(GetProcAddress(host, "BahamutTestPadUpdate"));
+        return reinterpret_cast<void*>(GetProcAddress(host, testExport));
     }
-    return reinterpret_cast<unsigned char*>(host) + kPadUpdateRva;
+    return reinterpret_cast<unsigned char*>(host) + rva;
 }
 
-bool HasTestFault(const wchar_t* name)
+bool EnvironmentFlagEnabled(const wchar_t* name)
 {
     wchar_t     value[8]{};
     const DWORD count = GetEnvironmentVariableW(name, value, ARRAYSIZE(value));
@@ -168,9 +201,148 @@ unsigned char* SelectedPadRecord(void* device)
     return begin + (selected - 1) * kPadRecordSize;
 }
 
+std::uint32_t ControllerActivityBits(const XINPUT_GAMEPAD& pad)
+{
+    std::uint32_t bits = pad.wButtons;
+    if (pad.bLeftTrigger > 100)
+        bits |= 1u << 16;
+    if (pad.bRightTrigger > 100)
+        bits |= 1u << 17;
+    const std::array<SHORT, 4> axes{ pad.sThumbLX, pad.sThumbLY, pad.sThumbRX, pad.sThumbRY };
+    for (std::size_t index = 0; index < axes.size(); ++index)
+    {
+        if (axes[index] < -18000)
+            bits |= 1u << (18 + index * 2);
+        if (axes[index] > 18000)
+            bits |= 1u << (19 + index * 2);
+    }
+    return bits;
+}
+
+std::uint32_t BindXInputRecord(void* device, int slot)
+{
+    auto*      bytes = static_cast<unsigned char*>(device);
+    auto*      begin = *reinterpret_cast<unsigned char**>(bytes + kPadRecordVectorOffset);
+    auto*      end   = *reinterpret_cast<unsigned char**>(bytes + kPadRecordVectorOffset + sizeof(void*));
+    const auto first = reinterpret_cast<std::uintptr_t>(begin);
+    const auto last  = reinterpret_cast<std::uintptr_t>(end);
+    if (slot < 0 || begin == nullptr || last < first || (last - first) % kPadRecordSize != 0)
+        return 0;
+    const auto count = (last - first) / kPadRecordSize;
+    if (count > kMaxPadRecords)
+        return 0;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        auto* record = begin + index * kPadRecordSize;
+        if (record[1] == 0)
+            continue;
+        // Retail stores an increasing enumeration serial here; polling and
+        // vibration require the live Wine XInput slot instead.
+        auto& assigned = *reinterpret_cast<DWORD*>(record + kXInputSlotOffset);
+        if (assigned != static_cast<DWORD>(slot))
+        {
+            char message[160]{};
+            std::snprintf(message, sizeof(message), "Bahamut controller: retail record %u slot %lu rebound to Wine XInput slot %d\n", static_cast<unsigned int>(index + 1), assigned, slot);
+            OutputDebugStringA(message);
+            assigned = static_cast<DWORD>(slot);
+        }
+        return static_cast<std::uint32_t>(index + 1);
+    }
+    return 0;
+}
+
+std::uint32_t PollControllers(ULONGLONG now, bool devicesChanged)
+{
+    const bool scanDisconnected = devicesChanged || now >= gHotSwap.nextPoll;
+    if (scanDisconnected)
+        gHotSwap.nextPoll = now + kControllerPollIntervalMs;
+    std::uint32_t mask = 0;
+    for (DWORD index = 0; index < kXInputControllerCount; ++index)
+    {
+        auto& controller = gHotSwap.controllers[index];
+        if (controller.connected || scanDisconnected)
+        {
+            XINPUT_STATE state{};
+            controller.connected = gXInputGetState(index, &state) == ERROR_SUCCESS;
+            controller.controls  = controller.connected ? ControllerActivityBits(state.Gamepad) : 0;
+        }
+        if (controller.connected)
+            mask |= 1u << index;
+    }
+    return mask;
+}
+
+void RefreshPadRecords(void* device)
+{
+    // Retail owns the records; enumeration must preserve the current input state.
+    auto*      state    = reinterpret_cast<ClientPadState*>(static_cast<unsigned char*>(device) + kPadStateOffset);
+    const auto previous = *state;
+    gHotSwap.refresh(device);
+    *state = previous;
+}
+
+void EnsurePadBindings(unsigned char* map)
+{
+    // Preserve custom layouts, including partially assigned maps.
+    if (std::all_of(map, map + kStandardPadMap.size(), [](unsigned char value)
+                    {
+                        return value == 0xff;
+                    }))
+    {
+        std::copy(kStandardPadMap.begin(), kStandardPadMap.end(), map);
+    }
+}
+
+bool PrepareControllerHotSwap(void* device)
+{
+    if (gHotSwap.refresh == nullptr || device == nullptr)
+        return false;
+    const bool          topologyChanged = gControllerDevicesChanged.exchange(false, std::memory_order_acq_rel);
+    const ULONGLONG     now             = GetTickCount64();
+    const std::uint32_t mask            = PollControllers(now, topologyChanged);
+    const int           active          = gHotSwap.selection.Update(gHotSwap.controllers);
+    const bool          changed         = active != gHotSwap.active;
+    gHotSwap.active                     = active;
+    gHotSwap.managed                    = gHotSwap.managed || active >= 0;
+    const bool devicesChanged           = topologyChanged || mask != gHotSwap.deviceMask;
+    gHotSwap.deviceMask                 = mask;
+    if (!gHotSwap.managed)
+        return false; // Leave an explicitly configured DirectInput device alone.
+
+    std::uint32_t record = BindXInputRecord(device, active);
+    if (devicesChanged || (active >= 0 && record == 0 && now >= gHotSwap.nextRefresh))
+    {
+        // Wine may expose XInput before DirectInput; retry missing records once a second.
+        RefreshPadRecords(device);
+        gHotSwap.nextRefresh = now + kControllerRefreshIntervalMs;
+        record               = BindXInputRecord(device, active);
+    }
+    auto* bytes                                                         = static_cast<unsigned char*>(device);
+    *reinterpret_cast<std::uint32_t*>(bytes + kSelectedPadRecordOffset) = record;
+    // Suppress retail's 150-frame retry, which would rebuild the records after binding.
+    *reinterpret_cast<std::uint16_t*>(bytes + kPadRefreshCounterOffset) = 0;
+    if (devicesChanged || changed || record != gHotSwap.boundRecord)
+    {
+        char message[192]{};
+        std::snprintf(message, sizeof(message), "Bahamut controller: connected=0x%x active=%d record=%u device-change=%u\n", mask, active, record, topologyChanged ? 1u : 0u);
+        OutputDebugStringA(message);
+    }
+    gHotSwap.boundRecord = record;
+    // The retail update otherwise stays disabled after starting without a pad.
+    bytes[kPadEnabledOffset] = 1;
+    EnsurePadBindings(bytes + kPadMapOffset);
+    return changed || topologyChanged || record == 0;
+}
+
 void __fastcall HookedPadUpdate(void* device, void*)
 {
+    const auto previousHeld = device == nullptr ? 0 : reinterpret_cast<ClientPadState*>(static_cast<unsigned char*>(device) + kPadStateOffset)->stateDwords[4];
+    const bool release      = PrepareControllerHotSwap(device);
     gOriginalPadUpdate(device);
+    if (release)
+        ReleaseClientPad(*reinterpret_cast<ClientPadState*>(
+                             static_cast<unsigned char*>(device) + kPadStateOffset),
+                         previousHeld);
     unsigned char* record = device == nullptr ? nullptr : SelectedPadRecord(device);
     if (record == nullptr)
     {
@@ -390,6 +562,18 @@ void ClearInputReleaseLocks(HWND window)
 
 LRESULT CALLBACK OverlayWindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (window == gInputWindow && message == WM_DEVICECHANGE && (wParam == DBT_DEVNODES_CHANGED || wParam == DBT_DEVICEARRIVAL || wParam == DBT_DEVICEREMOVECOMPLETE))
+    {
+        // The old and replacement controllers can occupy the same XInput
+        // slot between polls. Queue the refresh for the game's input thread;
+        // never mutate retail-owned device records from a window callback.
+        gControllerDevicesChanged.store(true, std::memory_order_release);
+    }
+    if (window == gInputWindow && message == WM_NCDESTROY && gControllerDeviceNotification != nullptr)
+    {
+        UnregisterDeviceNotification(gControllerDeviceNotification);
+        gControllerDeviceNotification = nullptr;
+    }
     if (window == gInputWindow && message == gActivationMessage && message != 0)
     {
         bool consumed = false;
@@ -825,9 +1009,14 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
             break;
         }
     }
-    void* getState               = xinput == nullptr ? nullptr
-                                                     : reinterpret_cast<void*>(GetProcAddress(xinput, "XInputGetState"));
-    void* padUpdate              = ResolvePadUpdateTarget();
+    void*      getState   = xinput == nullptr ? nullptr
+                                              : reinterpret_cast<void*>(GetProcAddress(xinput, "XInputGetState"));
+    void*      padUpdate  = ResolvePadTarget("BahamutTestPadUpdate", kPadUpdateRva);
+    const bool hotSwap    = EnvironmentFlagEnabled(L"BAHAMUT_CONTROLLER_HOTSWAP");
+    void*      padRefresh = hotSwap ? ResolvePadTarget("BahamutTestPadRefresh", kPadRefreshRva) : nullptr;
+    if (hotSwap && (padRefresh == nullptr || !IsModuleCodeAddress(padRefresh, GetModuleHandleW(nullptr))))
+        return false;
+    gHotSwap.refresh             = reinterpret_cast<PadRefreshFunction>(padRefresh);
     void* retailKeyboardCallback = ResolveRetailKeyboardCallbackTarget();
     if (getState == nullptr || !IsModuleCodeAddress(getState, xinput) || padUpdate == nullptr || retailKeyboardCallback == nullptr || !IsModuleCodeAddress(padUpdate, GetModuleHandleW(nullptr)) || !IsModuleCodeAddress(retailKeyboardCallback, GetModuleHandleW(nullptr)))
     {
@@ -837,6 +1026,7 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
     if (MH_CreateHook(padUpdate, reinterpret_cast<void*>(&HookedPadUpdate), reinterpret_cast<void**>(&gOriginalPadUpdate)) != MH_OK)
     {
         gXInputGetState    = nullptr;
+        gHotSwap.refresh   = nullptr;
         gOriginalPadUpdate = nullptr;
         return false;
     }
@@ -844,6 +1034,7 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
     {
         MH_RemoveHook(padUpdate);
         gXInputGetState                 = nullptr;
+        gHotSwap.refresh                = nullptr;
         gOriginalPadUpdate              = nullptr;
         gOriginalRetailKeyboardCallback = nullptr;
         return false;
@@ -855,12 +1046,13 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
         MH_RemoveHook(padUpdate);
         MH_RemoveHook(retailKeyboardCallback);
         gXInputGetState                 = nullptr;
+        gHotSwap.refresh                = nullptr;
         gOriginalPadUpdate              = nullptr;
         gOriginalRetailKeyboardCallback = nullptr;
         return false;
     }
 
-    const LONG_PTR original = HasTestFault(L"BAHAMUT_TEST_INPUT_BOUNDARY_FAILURE")
+    const LONG_PTR original = EnvironmentFlagEnabled(L"BAHAMUT_TEST_INPUT_BOUNDARY_FAILURE")
                                   ? 0
                                   : SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&OverlayWindowProcedure));
     if (original == 0)
@@ -870,6 +1062,7 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
         MH_RemoveHook(padUpdate);
         MH_RemoveHook(retailKeyboardCallback);
         gXInputGetState                 = nullptr;
+        gHotSwap.refresh                = nullptr;
         gOriginalPadUpdate              = nullptr;
         gOriginalRetailKeyboardCallback = nullptr;
         RecordTestResult(gXInputGetState == nullptr && gOriginalPadUpdate == nullptr && gOriginalRetailKeyboardCallback == nullptr && gOriginalWindowProcedure == nullptr
@@ -883,6 +1076,16 @@ bool InstallInputBoundary(HWND window, BahamutRuntimeTelemetry* telemetry, Addon
     gNativePluginHost        = nativePluginHost;
     gActivationMessage       = RegisterWindowMessageW(L"BahamutNativePluginActivation");
     gInputWindow             = window;
+    if (hotSwap)
+    {
+        DEV_BROADCAST_DEVICEINTERFACE_W filter{};
+        filter.dbcc_size              = sizeof(filter);
+        filter.dbcc_devicetype        = DBT_DEVTYP_DEVICEINTERFACE;
+        filter.dbcc_classguid         = kWineXInputInterface;
+        gControllerDeviceNotification = RegisterDeviceNotificationW(window, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+        if (gControllerDeviceNotification == nullptr)
+            OutputDebugStringA("Bahamut controller: device notifications unavailable; using slot polling\n");
+    }
     InterlockedExchange(&gInputWindowActive,
                         GetForegroundWindow() == window ? 1 : 0);
     if (GetForegroundWindow() == window)

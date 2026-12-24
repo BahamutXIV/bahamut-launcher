@@ -22,7 +22,7 @@ PACKAGER = SCRIPTS / "package-linux-tarball.sh"
 LINUX = REPO / "packaging" / "linux"
 TOP = "bahamut-launcher"
 LABEL = "bahamut-launcher-test-linux-x86_64"
-PE_NAMES = ["bahamut-loader.exe", "bahamut.dll", "screenshot.dll", "discord-rpc.dll"]
+PE_NAMES = ["bahamut-loader.exe", "bahamut-input-probe.exe", "bahamut.dll", "screenshot.dll", "discord-rpc.dll"]
 ADDONS = ["chatlogs", "zonename", "packetlogger", "combatparser", "distance", "enemycast", "targethp", "fps", "pos", "wiki", "targetlines", "nolock", "autologin", "gearsets"]
 LICENSES = [
     "MinHook-LICENSE.txt",
@@ -33,6 +33,9 @@ LICENSES = [
     "JetBrainsMono-OFL.txt",
     "Miniz-LICENSE.txt",
     "MinGW-w64-runtime-COPYING.txt",
+    "Wine-controller-COPYING.LIB",
+    "Wine-controller-README.md",
+    "Wine-controller-source.tar.xz",
 ]
 ICON_SIZES = ["48x48", "128x128", "256x256"]
 EXECUTABLES = {"bahamut-launcher", "install.sh", "install-dependencies.sh"}
@@ -55,7 +58,7 @@ def expected_manifest():
     files = {
         "bahamut-launcher",
         ".bahamut-launcher-package",
-        "bahamut-loader.exe",
+        "bahamut-loader.exe", "bahamut-input-probe.exe",
         "bahamut.dll",
         "plugins/screenshot.dll",
         "plugins/discord-rpc.dll",
@@ -919,7 +922,7 @@ class DependencyClassificationTests(unittest.TestCase):
     ENGINE_LIBS = [
         "libX11.so.6", "libXext.so.6", "libXcomposite.so.1", "libXcursor.so.1", "libXfixes.so.3",
         "libXi.so.6", "libXinerama.so.1", "libXrandr.so.2", "libXrender.so.1", "libXxf86vm.so.1",
-        "libGL.so.1", "libfreetype.so.6", "libfontconfig.so.1",
+        "libGL.so.1", "libfreetype.so.6", "libfontconfig.so.1", "libSDL2-2.0.so.0",
     ]
 
     def dependency_root(self, os_release=None, vulkan=False, ostree=False, libs=()):
@@ -949,6 +952,8 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_x86_64_without_system_wine_exits_0(self):
         self.simulate_host()
+        # Wine selection must not depend on SDL2 being installed on the CI host.
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("wine: the launcher downloads its own Wine on the first Play\n", result.stdout)
@@ -958,6 +963,7 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_system_wine_is_reported_as_the_fallback(self):
         self.simulate_host()
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         wine = self.stub_system_wine()
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -966,6 +972,7 @@ class DependencyClassificationTests(unittest.TestCase):
     def test_unusable_system_wine_does_not_change_the_exit_code(self):
         # No i386-windows tree next to it, and a version older than 7.
         self.simulate_host()
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         self.stub_system_wine("wine-6.0.3")
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -1020,7 +1027,7 @@ class DependencyClassificationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("unpack tools: missing xz", result.stdout)
         self.assertNotIn("missing tar", result.stdout)
-        self.assertIn("to install: sudo apt update && sudo apt install libwebkit2gtk-4.1-0 xz-utils\n", result.stdout)
+        self.assertIn("to install: sudo apt update && sudo apt install libwebkit2gtk-4.1-0 libsdl2-2.0-0 xz-utils\n", result.stdout)
 
     def test_missing_tar_and_xz_are_named_in_the_package_command(self):
         self.simulate_host(missing_tools=("tar", "xz"))
@@ -1029,7 +1036,7 @@ class DependencyClassificationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("unpack tools: missing tar xz", result.stdout)
         self.assertIn(
-            "to install: sudo emerge --ask --noreplace net-libs/webkit-gtk:4.1 x11-libs/gtk+:3 "
+            "to install: sudo emerge --ask --noreplace net-libs/webkit-gtk:4.1 x11-libs/gtk+:3 media-libs/libsdl2 "
             "app-arch/tar app-arch/xz-utils\n",
             result.stdout,
         )
@@ -1043,11 +1050,11 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_package_commands_do_not_install_wine(self):
         cases = {
-            "gentoo": "sudo emerge --ask --noreplace net-libs/webkit-gtk:4.1 x11-libs/gtk+:3",
-            "debian": "sudo apt update && sudo apt install libwebkit2gtk-4.1-0",
-            "fedora": "sudo dnf install webkit2gtk4.1",
-            "arch": "sudo pacman -S webkit2gtk-4.1",
-            "opensuse-leap": "sudo zypper install libwebkit2gtk-4_1-0",
+            "gentoo": "sudo emerge --ask --noreplace net-libs/webkit-gtk:4.1 x11-libs/gtk+:3 media-libs/libsdl2",
+            "debian": "sudo apt update && sudo apt install libwebkit2gtk-4.1-0 libsdl2-2.0-0",
+            "fedora": "sudo dnf install webkit2gtk4.1 SDL2",
+            "arch": "sudo pacman -S webkit2gtk-4.1 sdl2-compat",
+            "opensuse-leap": "sudo zypper install libwebkit2gtk-4_1-0 libSDL2-2_0-0",
         }
         self.simulate_host()
         for distro, command in cases.items():
@@ -1062,7 +1069,7 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_vulkan_found_with_loader_and_driver(self):
         self.simulate_host()
-        self.dependency_root("ID=ubuntu\n", vulkan=True)
+        self.dependency_root("ID=ubuntu\n", vulkan=True, libs=["libSDL2-2.0.so.0"])
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("vulkan: loader and driver found\n", result.stdout)
@@ -1070,7 +1077,7 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_vulkan_missing_is_informational(self):
         self.simulate_host()
-        self.dependency_root("ID=ubuntu\nID_LIKE=debian\n")
+        self.dependency_root("ID=ubuntu\nID_LIKE=debian\n", libs=["libSDL2-2.0.so.0"])
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(
@@ -1081,7 +1088,7 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_vulkan_loader_without_driver_is_reported_missing(self):
         self.simulate_host()
-        self.dependency_root("ID=arch\n", vulkan=True)
+        self.dependency_root("ID=arch\n", vulkan=True, libs=["libSDL2-2.0.so.0"])
         (self.root / "hostroot/usr/share/vulkan/icd.d/radeon_icd.json").unlink()
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -1148,7 +1155,7 @@ class DependencyClassificationTests(unittest.TestCase):
         result = self.check(self.LIBS_MISSING)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("distribution: fedora\n", result.stdout)
-        self.assertIn("to install: sudo dnf install webkit2gtk4.1\n", result.stdout)
+        self.assertIn("to install: sudo dnf install webkit2gtk4.1 SDL2\n", result.stdout)
         self.assertNotIn("RHEL family", result.stdout)
 
     def test_oracle_linux_is_the_rhel_family(self):
@@ -1204,6 +1211,15 @@ class DependencyClassificationTests(unittest.TestCase):
         self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS + ["libasound.so.2"])
         result = self.check(self.LIBS_OK)
         self.assertIn("audio: libasound.so.2 found\n", result.stdout)
+
+    def test_missing_sdl_reports_an_installable_controller_dependency(self):
+        self.simulate_host()
+        libs = [name for name in self.ENGINE_LIBS if name != "libSDL2-2.0.so.0"]
+        self.dependency_root("ID=ubuntu\n", vulkan=True, libs=libs)
+        result = self.check(self.LIBS_OK)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("engine libraries: missing libSDL2-2.0.so.0\n", result.stdout)
+        self.assertIn("sudo apt install libwebkit2gtk-4.1-0 libsdl2-2.0-0", result.stdout)
 
     def test_one_missing_engine_library_is_named_and_not_fatal(self):
         self.simulate_host()
@@ -1341,7 +1357,7 @@ fi
 
     def write_stage_stub(self, extra=""):
         fixed = [
-            "bahamut-loader.exe", "bahamut.dll", "plugins/screenshot.dll", "plugins/discord-rpc.dll",
+            "bahamut-loader.exe", "bahamut-input-probe.exe", "bahamut.dll", "plugins/screenshot.dll", "plugins/discord-rpc.dll",
             "LICENSE.md", "README.md", "scripts/default.txt",
             *(f"licenses/{name}" for name in LICENSES),
             *(f"addons/{addon}/{file}" for addon in ADDONS for file in ["addon.toml", f"{addon}.lua"]),

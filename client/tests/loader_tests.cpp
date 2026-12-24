@@ -1037,9 +1037,33 @@ int wmain(int argc, wchar_t** argv)
                                               "directinput_a_forward=1 "
                                               "directinput_disconnect=1 directinput_reconnect=1") != std::string::npos &&
                                           success;
-    success                             = directInputResult.find("original_calls=120") != std::string::npos && success;
+    success                             = directInputResult.find("directinput_original_calls=120") != std::string::npos && success;
     SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_BOUNDARY", nullptr);
     SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_RESULT_FILE", nullptr);
+
+    const std::wstring hotSwapResultPath =
+        (std::filesystem::temp_directory_path() / L"bahamut-controller-hotswap-test.txt").wstring();
+    DeleteFileW(hotSwapResultPath.c_str());
+    SetEnvironmentVariableW(L"BAHAMUT_CONTROLLER_HOTSWAP", L"1");
+    SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP", L"1");
+    SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP_RESULT_FILE", hotSwapResultPath.c_str());
+    for (const bool connectedStart : { false, true })
+    {
+        DeleteFileW(hotSwapResultPath.c_str());
+        SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_CONNECTED_START", connectedStart ? L"1" : nullptr);
+        const RunResult hotSwap         = RunHelper(helper, CommonArgs(stub, runtime, connectedStart ? 161 : 160));
+        success                         = ExpectExit(connectedStart ? "controller connected at startup" : "controller hot swap", hotSwap, 0) && success;
+        const std::string hotSwapResult = ReadText(hotSwapResultPath);
+        if (hotSwapResult.find("hot_swap=1") == std::string::npos || hotSwapResult.find("original_calls=120") == std::string::npos)
+        {
+            std::cerr << "controller hot swap (connected start=" << connectedStart << ") failed: " << hotSwapResult << '\n';
+            success = false;
+        }
+    }
+    SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_CONNECTED_START", nullptr);
+    SetEnvironmentVariableW(L"BAHAMUT_CONTROLLER_HOTSWAP", nullptr);
+    SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP", nullptr);
+    SetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP_RESULT_FILE", nullptr);
 
     const std::wstring xInputResultPath =
         (std::filesystem::temp_directory_path() / L"bahamut-xinput-boundary-test.txt").wstring();
@@ -1102,7 +1126,7 @@ int wmain(int argc, wchar_t** argv)
 
     // The stub copies this literal into its DirectInput result, so the result
     // shows whether the client ran with the patched bytes.
-    const auto originalCallsRva = UniqueTextRva(stub, " original_calls=");
+    const auto originalCallsRva = UniqueTextRva(stub, " directinput_original_calls=");
     if (!originalCallsRva)
     {
         std::cerr << "patch_is_visible_to_client failed: stub literal is missing or not unique\n";
@@ -1115,9 +1139,9 @@ int wmain(int argc, wchar_t** argv)
         DeleteFileW(patchResultPath.c_str());
         SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_BOUNDARY", L"1");
         SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_RESULT_FILE", patchResultPath.c_str());
-        const RunResult   patched       = RunHelper(helper, CommonArgs(stub, runtime, 37) + PatchArgument(*originalCallsRva, " ORIGINAL_CALLS="));
+        const RunResult   patched       = RunHelper(helper, CommonArgs(stub, runtime, 37) + PatchArgument(*originalCallsRva, " DIRECTINPUT_ORIGINAL_CALLS="));
         const std::string patchedResult = ReadText(patchResultPath);
-        if (patchedResult.find(" ORIGINAL_CALLS=") == std::string::npos || patchedResult.find(" original_calls=") != std::string::npos)
+        if (patchedResult.find(" DIRECTINPUT_ORIGINAL_CALLS=") == std::string::npos || patchedResult.find(" directinput_original_calls=") != std::string::npos)
         {
             std::cerr << "patch_is_visible_to_client failed: result=" << patchedResult
                       << " exit=" << patched.exitCode << " output=" << patched.output << "\n";

@@ -22,3 +22,6 @@ mod bundled;
 
 /// Extension launch shared by the Wine backends: DOS path mapping and the wait-mode helper session.
 pub mod extension_launch;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod controller;

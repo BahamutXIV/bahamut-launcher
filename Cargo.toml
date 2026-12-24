@@ -76,6 +76,10 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 tempfile = "3"
 
+# Capture the Linux Wine controller probe without blocking on inherited pipes.
+[target.'cfg(target_os = "linux")'.dependencies]
+tempfile = "3"
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.61", features = [
     "Win32_Foundation",

@@ -36,6 +36,25 @@ private:
     int                                             active_ = -1;
 };
 
+// Activity is a digital signature of buttons, triggers and deliberate stick
+// directions. Packet numbers and small analogue drift must not steal control.
+struct ControllerActivity
+{
+    bool          connected = false;
+    std::uint32_t controls  = 0;
+};
+
+class ControllerActivitySelection
+{
+public:
+    int Update(const std::array<ControllerActivity, kXInputControllerCount>& controllers,
+               int                                                           preferred = -1);
+
+private:
+    std::array<ControllerActivity, kXInputControllerCount> previous_{};
+    int                                                    active_ = -1;
+};
+
 struct ClientPadState
 {
     std::array<std::uint32_t, kClientPadStateDwordCount> stateDwords{};
@@ -44,6 +63,8 @@ struct ClientPadState
 };
 
 static_assert(sizeof(ClientPadState) == 0x2c);
+
+void ReleaseClientPad(ClientPadState& state, std::uint32_t previouslyHeld);
 
 struct ClientPadSnapshot
 {

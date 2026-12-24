@@ -1,5 +1,5 @@
-//! Best-effort pre-launch controller step: log pad state and, when enabled, write a matching
-//! retail `config.pad` selection from the controller GUIDs Wine has cached.
+//! Best-effort pre-launch controller selection from live Wine enumeration, with a
+//! legacy host-device and registry-cache fallback.
 
 use std::fs;
 use std::io;
@@ -7,8 +7,8 @@ use std::path::Path;
 
 use super::wine_input_cache::{CachedPad, USER_REG_FILE, parse_directinput_cache};
 use crate::config::retail_pad::{
-    PAD_FILE_NAME, PadCandidate, PadPlan, PadSkip, PadWriteKind, plan_pad_update, read_pad_file,
-    write_planned_image,
+    PAD_FILE_NAME, PadCandidate, PadDeviceId, PadPlan, PadSkip, PadWriteKind,
+    plan_pad_update_with_preference, read_pad_file, write_planned_image,
 };
 use crate::diagnostics::{InputDeviceEntry, pad_file_lines, parse_proc_input_devices};
 
@@ -94,7 +94,47 @@ pub(crate) fn prepare(
         }
     };
 
-    match plan_pad_update(existing.as_deref(), &found) {
+    apply_candidates(&path, existing.as_deref(), &found, None)
+}
+
+/// Live Wine enumeration bypasses the host/cache VID/PID heuristic.
+pub(crate) fn prepare_live(
+    user_dir: &Path,
+    found: &[PadCandidate],
+    preferred: Option<PadDeviceId>,
+) -> PadSetupOutcome {
+    if !found.is_empty()
+        && let Err(error) = fs::create_dir_all(user_dir)
+    {
+        return PadSetupOutcome::Failed(format!("controller settings folder: {error}"));
+    }
+    let path = user_dir.join(PAD_FILE_NAME);
+    let existing = match read_pad_file(&path) {
+        Ok(bytes) => bytes,
+        Err(kind) => return PadSetupOutcome::Failed(format!("config.pad unreadable ({kind:?})")),
+    };
+    tracing::info!("Controller live candidates = {}", candidates_summary(found));
+    if let Some(device) = preferred {
+        tracing::info!(
+            "Controller used in launcher = {:04x}:{:04x} idx {} (Wine match: {})",
+            device.vendor,
+            device.product,
+            device.index,
+            found
+                .iter()
+                .any(|candidate| candidate.device_id() == device)
+        );
+    }
+    apply_candidates(&path, existing.as_deref(), found, preferred)
+}
+
+fn apply_candidates(
+    path: &Path,
+    existing: Option<&[u8]>,
+    found: &[PadCandidate],
+    preferred: Option<PadDeviceId>,
+) -> PadSetupOutcome {
+    match plan_pad_update_with_preference(existing, found, preferred) {
         PadPlan::Unchanged { matched } => {
             tracing::info!(
                 "Controller pad setup = unchanged (selection matches {})",
@@ -105,12 +145,10 @@ pub(crate) fn prepare(
         PadPlan::Skip(skip) => {
             match skip {
                 PadSkip::NoCandidates => tracing::info!(
-                    "Controller pad setup = skipped (no present controller in the Wine cache; \
-                     Wine records a controller after it first sees one, so a later launch can \
-                     select it)"
+                    "Controller pad setup = skipped (no attached controller was found)"
                 ),
                 PadSkip::Ambiguous => tracing::info!(
-                    "Controller pad setup = skipped (several cached controllers are present; \
+                    "Controller pad setup = skipped (several controllers are attached; \
                      selection left unchanged)"
                 ),
             }
@@ -121,11 +159,12 @@ pub(crate) fn prepare(
             chosen,
             kind,
             map_written,
-        } => match write_planned_image(&path, existing.as_deref(), &image) {
+        } => match write_planned_image(path, existing, &image) {
             Ok(()) => {
                 let kind_text = match kind {
                     PadWriteKind::Created => "created",
                     PadWriteKind::IdentityRepaired => "identity repaired",
+                    PadWriteKind::MapRepaired => "button map initialized",
                 };
                 let map_text = if map_written {
                     "XInput preset map written"

@@ -117,7 +117,7 @@ fn encrypt_in_place(buffer: &mut [u8], key: &[u8]) {
     let cipher = Blowfish::<LE>::new_from_slice(key)
         .expect("an 8-byte hex key is within the Blowfish 4..=56 byte key range");
     // Encrypt only complete 8-byte blocks; leave any trailing partial block unchanged.
-    for block in buffer.chunks_exact_mut(BLOWFISH_BLOCK) {
+    for block in buffer.as_chunks_mut::<BLOWFISH_BLOCK>().0 {
         cipher.encrypt_block(GenericArray::from_mut_slice(block));
     }
 }

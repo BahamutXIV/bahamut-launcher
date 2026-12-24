@@ -20,6 +20,18 @@ finish-args:
   - --filesystem=~/Games:create
 
 modules:
+  # winebus loads this Unix library even though the game is a 32-bit Windows PE.
+  - name: sdl2
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DSDL_SHARED=ON
+      - -DSDL_STATIC=OFF
+      - -DSDL_TEST=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+        sha256: 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+
   - name: rustc
     buildsystem: simple
     build-options:

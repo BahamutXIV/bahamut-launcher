@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include <d3d9.h>
+#include <dbt.h>
 #include <xinput.h>
 
 #include "input.h"
@@ -16,6 +17,7 @@
 extern "C" __declspec(dllexport) unsigned char    gStubServerUtcPatch[16]{};
 extern "C" __declspec(dllexport) unsigned char    gStubLobbyHostPatch[16]{};
 extern "C" __declspec(dllexport) void             BahamutTestPadUpdate();
+extern "C" __declspec(dllexport) void             BahamutTestPadRefresh();
 extern "C" __declspec(dllexport) LRESULT CALLBACK BahamutTestKeyboardCallback(
     HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
@@ -42,6 +44,10 @@ constexpr std::uint32_t kStubPadA                    = 0x1000;
 constexpr std::uint32_t kStubPadB                    = 0x2000;
 alignas(4) std::array<unsigned char, 0x1d4> gStubPadDevice{};
 alignas(4) std::array<unsigned char, 0x72c> gStubPadRecord{};
+alignas(4) std::array<unsigned char, 0x72c * 4> gHotSwapRecords{};
+bool          gHotSwapTestOk                    = true;
+LONG          gHotSwapRefreshCount              = 0;
+bool          gHotSwapEnumerationReady          = true;
 std::uint32_t gStubPadButtons                   = 0;
 LONG          gStubPadOriginalCalls             = 0;
 bool          gDirectInputBForwarded            = true;
@@ -150,7 +156,9 @@ void RecordDirectInputResult()
              << " directinput_a_forward=" << (gDirectInputAForwarded ? 1 : 0)
              << " directinput_disconnect=" << (gDirectInputDisconnected ? 1 : 0)
              << " directinput_reconnect=" << (gDirectInputReconnected ? 1 : 0)
-             << " original_calls=" << gStubPadOriginalCalls << "\n";
+             // The loader patch test needs a literal unique to this result,
+             // even in Debug builds that do not pool identical strings.
+             << " directinput_original_calls=" << gStubPadOriginalCalls << "\n";
     }
 }
 
@@ -463,6 +471,119 @@ void ExerciseDirectInputFrame(int frame)
         gDirectInputReconnected = gDirectInputDisconnected && observed == kStubPadA;
         gDirectInputAForwarded  = gDirectInputAForwarded && observed == kStubPadA;
     }
+}
+
+void ExerciseControllerHotSwapFrame(HWND window, int frame)
+{
+    if (!HasEnvironmentValue(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP"))
+        return;
+    auto module   = GetModuleHandleW(L"xinput1_3.dll");
+    using SetSlot = void(WINAPI*)(DWORD, BOOL, WORD, SHORT);
+    auto setSlot  = reinterpret_cast<SetSlot>(GetProcAddress(module, "BahamutTestSetXInputSlot"));
+    if (setSlot == nullptr)
+    {
+        gHotSwapTestOk = false;
+        return;
+    }
+    const bool connectedStart = HasEnvironmentValue(L"BAHAMUT_TEST_CONTROLLER_CONNECTED_START");
+    if (frame == 0)
+    {
+        for (DWORD slot = 0; slot < 4; ++slot)
+            setSlot(slot, FALSE, 0, 0);
+        if (connectedStart)
+            setSlot(2, TRUE, XINPUT_GAMEPAD_A, 0);
+        BahamutTestPadRefresh();
+        memset(gStubPadDevice.data() + 0xac, 0xff, 24);
+    }
+    if (frame == 5)
+        gHotSwapTestOk = gHotSwapTestOk && gStubPadDevice[0xac] == 34 && gStubPadDevice[0xac + 23] == 1;
+    if (frame == 6)
+        gStubPadDevice[0xac] = 17; // A custom mapping survives every later refresh.
+    if (frame > 6)
+        gHotSwapTestOk = gHotSwapTestOk && gStubPadDevice[0xac] == 17;
+    if (frame == 4)
+        setSlot(2, TRUE, XINPUT_GAMEPAD_A, 0);
+    if (frame == 8)
+        setSlot(0, TRUE, 0, 0);
+    if (frame == 9)
+        setSlot(0, TRUE, XINPUT_GAMEPAD_B, 0);
+    if (frame == 11)
+        setSlot(2, TRUE, XINPUT_GAMEPAD_A, 1000);
+    if (frame == 12)
+        setSlot(2, TRUE, 0, 0);
+    if (frame == 13)
+        setSlot(2, TRUE, XINPUT_GAMEPAD_A, 0);
+    if (frame == 15)
+        setSlot(2, FALSE, 0, 0);
+    if (frame == 17)
+        setSlot(0, FALSE, 0, 0);
+    if (frame == 20)
+        setSlot(3, TRUE, XINPUT_GAMEPAD_B, 25000);
+    if (frame == 22)
+        setSlot(3, FALSE, 0, 0);
+    if (frame == 24)
+        setSlot(0, TRUE, XINPUT_GAMEPAD_B, 0);
+    const LONG refreshesBefore = gHotSwapRefreshCount;
+    if (frame == 26)
+    {
+        // Unplug/replug between polls: the replacement reuses slot zero and
+        // holds the same button. A slot mask cannot detect this handoff.
+        SendMessageW(window, WM_DEVICECHANGE, DBT_DEVNODES_CHANGED, 0);
+    }
+    if (frame == 29)
+        setSlot(0, FALSE, 0, 0);
+    if (frame == 31)
+    {
+        gHotSwapEnumerationReady = false;
+        setSlot(0, TRUE, XINPUT_GAMEPAD_A, 0);
+    }
+    if (frame == 34)
+    {
+        const std::uint16_t almostDue = 149;
+        memcpy(gStubPadDevice.data() + 0x1cc, &almostDue, sizeof(almostDue));
+    }
+    if (frame == 35)
+    {
+        gHotSwapEnumerationReady = true;
+        Sleep(1100); // DirectInput enumeration catches up after XInput.
+    }
+    if (frame == 37)
+        setSlot(0, FALSE, 0, 0);
+    if (frame == 4 || frame == 8 || frame == 20 || frame == 24 || frame == 31)
+        Sleep(260);
+    static volatile StubPadUpdateFunction update = reinterpret_cast<StubPadUpdateFunction>(&BahamutTestPadUpdate);
+    update(gStubPadDevice.data());
+    if (frame == 26)
+        gHotSwapTestOk = gHotSwapTestOk && gHotSwapRefreshCount > refreshesBefore;
+    if (frame == 34)
+        gHotSwapTestOk = gHotSwapTestOk && gHotSwapRefreshCount == refreshesBefore;
+    const auto*         state           = reinterpret_cast<const std::uint32_t*>(gStubPadDevice.data() + kStubPadStateOffset);
+    const std::uint32_t expectedHeld    = (frame >= 5 && frame <= 8) || frame == 14 || (connectedStart && frame >= 1 && frame <= 4) || frame == 35 || frame == 36 ? XINPUT_GAMEPAD_A
+                                          : (frame >= 10 && frame <= 12) || frame == 16 || frame == 21 || frame == 25 || frame == 27 || frame == 28               ? XINPUT_GAMEPAD_B
+                                                                                                                                                                  : 0;
+    const std::uint32_t expectedRelease = frame == 9 || frame == 15                                                 ? XINPUT_GAMEPAD_A
+                                          : frame == 13 || frame == 17 || frame == 22 || frame == 26 || frame == 29 ? XINPUT_GAMEPAD_B
+                                          : frame == 37                                                             ? XINPUT_GAMEPAD_A
+                                                                                                                    : 0;
+    const std::uint32_t expectedPress   = (frame == 5 && !connectedStart) || frame == 14 || (connectedStart && frame == 1) || frame == 35 ? XINPUT_GAMEPAD_A
+                                          : frame == 10 || frame == 16 || frame == 21 || frame == 25 || frame == 27                       ? XINPUT_GAMEPAD_B
+                                                                                                                                          : 0;
+    if (state[4] != expectedHeld || state[5] != expectedPress || state[6] != expectedRelease || (frame != 21 && state[0] != 0))
+    {
+        gHotSwapTestOk = false;
+        std::ofstream file("bahamut-hotswap-failure.txt", std::ios::app);
+        file << "frame=" << frame << " held=" << state[4] << " press=" << state[5] << " release=" << state[6] << '\n';
+    }
+}
+
+void RecordControllerHotSwapResult()
+{
+    wchar_t path[32768]{};
+    if (!GetEnvironmentVariableW(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP_RESULT_FILE", path, ARRAYSIZE(path)))
+        return;
+    std::ofstream file(path);
+    file << "hot_swap=" << (gHotSwapTestOk && gHotSwapRefreshCount >= 5 ? 1 : 0)
+         << " refreshes=" << gHotSwapRefreshCount << " original_calls=" << gStubPadOriginalCalls << '\n';
 }
 
 using TestSetXInputStateFunction = void(WINAPI*)(WORD);
@@ -783,6 +904,7 @@ int ExerciseFrameBoundary(HINSTANCE instance)
     int beginSceneRetries = 0;
     for (int frame = 0; frame < 120; ++frame)
     {
+        ExerciseControllerHotSwapFrame(window, frame);
         ExerciseDirectInputFrame(frame);
         ExerciseXInputFrame(frame);
         ExerciseFillModeFrame(window, device, secondaryDevice, frame);
@@ -1067,6 +1189,7 @@ int ExerciseFrameBoundary(HINSTANCE instance)
         return 71;
     if (gForwardedMouseDownCount != 1 || gForwardedMouseUpCount != 1)
         return 72;
+    RecordControllerHotSwapResult();
     RecordDirectInputResult();
     RecordXInputResult();
     RecordPrintScreenResult();
@@ -1096,9 +1219,68 @@ BahamutTestKeyboardCallback(
     return SendMessageW(window, message, wParam, lParam);
 }
 
+extern "C" __declspec(dllexport) void BahamutTestPadRefresh()
+{
+    static DWORD nextRetailSlot = 0;
+    ++gHotSwapRefreshCount;
+    auto getState = reinterpret_cast<DWORD(WINAPI*)(DWORD, XINPUT_STATE*)>(
+        GetProcAddress(GetModuleHandleW(L"xinput1_3.dll"), "XInputGetState"));
+    auto* begin = gHotSwapRecords.data();
+    auto* end   = begin;
+    // Deliberately reverse record order: record index is not an XInput slot.
+    for (int slot = 3; slot >= 0; --slot)
+    {
+        if (!gHotSwapEnumerationReady)
+            break;
+        XINPUT_STATE state{};
+        if (getState(slot, &state) != ERROR_SUCCESS)
+            continue;
+        memset(end, 0, 0x72c);
+        end[1]                 = 1;
+        const DWORD retailSlot = nextRetailSlot++;
+        memcpy(end + 0x28, &retailSlot, sizeof(retailSlot));
+        end += 0x72c;
+    }
+    memcpy(gStubPadDevice.data() + kStubPadRecordVectorOffset, &begin, sizeof(begin));
+    memcpy(gStubPadDevice.data() + kStubPadRecordVectorOffset + sizeof(begin), &end, sizeof(end));
+    memset(gStubPadDevice.data() + kStubSelectedPadRecordOffset, 0, 4);
+}
+
 extern "C" __declspec(dllexport) void BahamutTestPadUpdate()
 {
     ++gStubPadOriginalCalls;
+    if (HasEnvironmentValue(L"BAHAMUT_TEST_CONTROLLER_HOTSWAP"))
+    {
+        auto*      state = reinterpret_cast<std::uint32_t*>(gStubPadDevice.data() + kStubPadStateOffset);
+        const auto held  = state[4];
+        memset(state, 0, 0x2c);
+        const auto selected = *reinterpret_cast<const std::uint32_t*>(gStubPadDevice.data() + kStubSelectedPadRecordOffset);
+        if (selected == 0)
+        {
+            // Retail also has a frame-count refresh inside its update. The
+            // hot-swap path must keep that from racing its timed retry.
+            auto& retry = *reinterpret_cast<std::uint16_t*>(gStubPadDevice.data() + 0x1cc);
+            if (++retry >= 150)
+            {
+                retry = 0;
+                BahamutTestPadRefresh();
+            }
+        }
+        if (selected > 0 && selected <= 4)
+        {
+            const auto*  record = gHotSwapRecords.data() + (selected - 1) * 0x72c;
+            XINPUT_STATE pad{};
+            auto         getState = reinterpret_cast<DWORD(WINAPI*)(DWORD, XINPUT_STATE*)>(GetProcAddress(GetModuleHandleW(L"xinput1_3.dll"), "XInputGetState"));
+            if (getState(*reinterpret_cast<const DWORD*>(record + 0x28), &pad) == ERROR_SUCCESS)
+            {
+                state[0] = pad.Gamepad.sThumbLX;
+                state[4] = pad.Gamepad.wButtons;
+            }
+        }
+        state[5] = state[4] & ~held;
+        state[6] = held & ~state[4];
+        return;
+    }
     memset(gStubPadDevice.data() + kStubPadStateOffset, 0, 0x2c);
     memcpy(gStubPadDevice.data() + kStubPadStateOffset + sizeof(std::uint32_t) * 4, &gStubPadButtons, sizeof(gStubPadButtons));
 }

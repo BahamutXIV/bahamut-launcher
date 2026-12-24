@@ -32,7 +32,7 @@ class PublishSafetyTests(unittest.TestCase):
         for directory in ["client-mingw-debug", "client-mingw"]:
             build = self.out / directory
             build.mkdir(parents=True)
-            for name in ["bahamut-loader.exe", "bahamut.dll", "screenshot.dll", "discord-rpc.dll"]:
+            for name in ["bahamut-loader.exe", "bahamut-input-probe.exe", "bahamut.dll", "screenshot.dll", "discord-rpc.dll"]:
                 (build / name).write_bytes(b"synthetic native output")
         for profile in ["debug", "release"]:
             launcher = self.repo / "target" / profile / "bahamut-launcher-shell"

@@ -24,6 +24,7 @@ BASH = "/bin/bash"
 # stage-unix-release.sh stages.
 STAGED_FILES = {
     "bahamut-loader.exe": "synthetic loader",
+    "bahamut-input-probe.exe": "synthetic input probe",
     "bahamut.dll": "synthetic client module",
     "plugins/screenshot.dll": "synthetic screenshot plugin",
     "plugins/discord-rpc.dll": "synthetic discord plugin",

@@ -38,7 +38,9 @@ const DEFAULT_DEADZONE: i32 = 2;
 // Product GUID bytes 4..16: Data2 and Data3 are zero, Data4 is 00 00 "PIDVID".
 const PRODUCT_GUID_SUFFIX: [u8; 12] = [0, 0, 0, 0, 0, 0, b'P', b'I', b'D', b'V', b'I', b'D'];
 
-// Steam Input's emulated Xbox 360 pad.
+// Steam Input can expose either its Valve virtual pad or an emulated Xbox pad.
+const STEAM_VIRTUAL_VENDOR: u16 = 0x28DE;
+const STEAM_VIRTUAL_PRODUCT: u16 = 0x11FF;
 const PREFERRED_VENDOR: u16 = 0x045E;
 const PREFERRED_PRODUCT: u16 = 0x028E;
 
@@ -148,6 +150,14 @@ pub fn decode_fields(bytes: &[u8]) -> Option<PadFields> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PadDeviceId {
+    pub vendor: u16,
+    pub product: u16,
+    /// Ordinal among controllers with this vendor and product ID.
+    pub index: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PadCandidate {
     pub vendor: u16,
     pub product: u16,
@@ -157,6 +167,14 @@ pub struct PadCandidate {
 }
 
 impl PadCandidate {
+    pub fn device_id(&self) -> PadDeviceId {
+        PadDeviceId {
+            vendor: self.vendor,
+            product: self.product,
+            index: self.index,
+        }
+    }
+
     pub fn identity(&self) -> PadIdentity {
         PadIdentity {
             instance: self.instance,
@@ -164,8 +182,15 @@ impl PadCandidate {
         }
     }
 
-    fn is_preferred(&self) -> bool {
-        self.vendor == PREFERRED_VENDOR && self.product == PREFERRED_PRODUCT && self.index == 0
+    fn preference(&self) -> Option<u8> {
+        if self.index != 0 || !self.xinput_route {
+            return None;
+        }
+        match (self.vendor, self.product) {
+            (STEAM_VIRTUAL_VENDOR, STEAM_VIRTUAL_PRODUCT) => Some(0),
+            (PREFERRED_VENDOR, PREFERRED_PRODUCT) => Some(1),
+            _ => None,
+        }
     }
 }
 
@@ -173,6 +198,7 @@ impl PadCandidate {
 pub enum PadWriteKind {
     Created,
     IdentityRepaired,
+    MapRepaired,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,27 +242,42 @@ fn choose(candidates: &[PadCandidate]) -> Result<&PadCandidate, PadSkip> {
         [only] => Ok(only),
         several => several
             .iter()
-            .find(|candidate| candidate.is_preferred())
+            .filter_map(|candidate| candidate.preference().map(|rank| (rank, candidate)))
+            .min_by_key(|&(rank, _)| rank)
+            .map(|(_, candidate)| candidate)
             .ok_or(PadSkip::Ambiguous),
     }
 }
 
 /// Decide how to bring `config.pad` in line with the enumerated controllers.
 ///
-/// A valid file already naming an enumerated pad is left alone. Otherwise the chosen
-/// candidate replaces only the identity of a valid file, or starts a fresh image.
+/// A valid file already naming an enumerated pad keeps its bindings; a completely
+/// unassigned XInput map is initialized. Otherwise the chosen candidate replaces
+/// the identity of a valid file, or starts a fresh image.
 pub fn plan_pad_update(existing: Option<&[u8]>, candidates: &[PadCandidate]) -> PadPlan {
+    plan_pad_update_with_preference(existing, candidates, None)
+}
+
+/// The controller used in the launcher takes precedence over a saved selection.
+/// Its identity still comes from Wine, and existing custom bindings are preserved.
+pub fn plan_pad_update_with_preference(
+    existing: Option<&[u8]>,
+    candidates: &[PadCandidate],
+    preferred: Option<PadDeviceId>,
+) -> PadPlan {
     let valid = existing.filter(|bytes| is_valid_image(bytes));
-    if let Some(bytes) = valid {
+    let matched = valid.and_then(|bytes| {
         let saved = read_identity(bytes);
-        if let Some(matched) = candidates
+        candidates
             .iter()
             .find(|candidate| candidate.identity() == saved)
-        {
-            return PadPlan::Unchanged { matched: *matched };
-        }
-    }
-    let chosen = match choose(candidates) {
+    });
+    let active = preferred.and_then(|device| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.device_id() == device)
+    });
+    let chosen = match active.or(matched).map_or_else(|| choose(candidates), Ok) {
         Ok(chosen) => *chosen,
         Err(skip) => return PadPlan::Skip(skip),
     };
@@ -248,17 +289,25 @@ pub fn plan_pad_update(existing: Option<&[u8]>, candidates: &[PadCandidate]) -> 
             map_written: chosen.xinput_route,
         };
     };
+    let identity_changed = read_identity(bytes) != chosen.identity();
+    let map = &bytes[MAP_OFFSET..VIBRATION_OFFSET];
+    let map_written = chosen.xinput_route && map.iter().all(|&source| source == UNASSIGNED);
+    if !identity_changed && !map_written {
+        return PadPlan::Unchanged { matched: chosen };
+    }
     let mut image = bytes.to_vec();
     write_identity(&mut image, &chosen.identity());
-    let map = &mut image[MAP_OFFSET..VIBRATION_OFFSET];
-    let map_written = chosen.xinput_route && map.iter().all(|&source| source == UNASSIGNED);
     if map_written {
-        map.copy_from_slice(&PRESET_XINPUT_COMPLIANT);
+        image[MAP_OFFSET..VIBRATION_OFFSET].copy_from_slice(&PRESET_XINPUT_COMPLIANT);
     }
     PadPlan::Write {
         image,
         chosen,
-        kind: PadWriteKind::IdentityRepaired,
+        kind: if identity_changed {
+            PadWriteKind::IdentityRepaired
+        } else {
+            PadWriteKind::MapRepaired
+        },
         map_written,
     }
 }
@@ -397,6 +446,38 @@ mod tests {
         let bytes = fresh_image(&other);
         assert_eq!(bytes[0x2C..0x44], [0xFF; 24]);
         assert_eq!(bytes[0x28..0x2C], [2, 0, 0, 0]);
+    }
+
+    #[test]
+    fn matching_xinput_pad_with_no_bindings_gets_the_standard_map_once() {
+        let pad = steam_pad();
+        let existing = image(
+            STEAM_INSTANCE,
+            XBOX_PRODUCT,
+            [UNASSIGNED; MAP_LEN],
+            PAD_SIZE + 4,
+        );
+        let PadPlan::Write {
+            image: updated,
+            kind,
+            map_written,
+            ..
+        } = plan_pad_update(Some(&existing), &[pad])
+        else {
+            panic!("empty mapping was not repaired");
+        };
+        assert_eq!(kind, PadWriteKind::MapRepaired);
+        assert!(map_written);
+        assert_eq!(&updated[..MAP_OFFSET], &existing[..MAP_OFFSET]);
+        assert_eq!(&updated[VIBRATION_OFFSET..], &existing[VIBRATION_OFFSET..]);
+        assert_eq!(
+            &updated[MAP_OFFSET..VIBRATION_OFFSET],
+            &PRESET_XINPUT_COMPLIANT
+        );
+        assert!(matches!(
+            plan_pad_update(Some(&updated), &[pad]),
+            PadPlan::Unchanged { .. }
+        ));
     }
 
     #[test]
@@ -580,6 +661,84 @@ mod tests {
         assert_eq!(
             plan_pad_update(Some(&existing), &[]),
             PadPlan::Skip(PadSkip::NoCandidates)
+        );
+    }
+
+    #[test]
+    fn steam_virtual_xinput_pad_is_preferred_over_its_physical_device() {
+        let physical = candidate(0x28DE, 0x1304, 0, true);
+        let virtual_pad = candidate(0x28DE, 0x11FF, 0, true);
+        let (_, chosen, _, map_written) =
+            written(plan_pad_update(None, &[physical, steam_pad(), virtual_pad]));
+        assert_eq!(chosen, virtual_pad);
+        assert!(map_written);
+
+        let existing = fresh_image(&physical);
+        assert_eq!(
+            plan_pad_update(Some(&existing), &[physical, virtual_pad]),
+            PadPlan::Unchanged { matched: physical }
+        );
+    }
+
+    #[test]
+    fn controller_used_in_launcher_overrides_saved_steam_selection_for_any_brand() {
+        let steam = candidate(0x28DE, 0x11FF, 0, true);
+        let existing = fresh_image(&steam);
+        for (vendor, product) in [
+            (0x20D6, 0xA713), // PowerA Switch controller from the failing launch.
+            (0x057E, 0x2009), // Nintendo Switch Pro.
+            (0x054C, 0x0CE6), // Sony DualSense.
+            (0x045E, 0x0B13), // Xbox.
+            (0x2DC8, 0x6100), // 8BitDo.
+            (0x0810, 0x0001), // Generic USB pad.
+        ] {
+            let active = candidate(vendor, product, 0, true);
+            let (updated, chosen, kind, _) = written(plan_pad_update_with_preference(
+                Some(&existing),
+                &[steam, active],
+                Some(active.device_id()),
+            ));
+            assert_eq!(chosen, active);
+            assert_eq!(kind, PadWriteKind::IdentityRepaired);
+            assert_eq!(
+                decode_selection(Some(&updated)),
+                PadSelection::Selected(active.identity())
+            );
+            assert!(decode_fields(&updated).unwrap().preset_xinput);
+            assert!(matches!(
+                plan_pad_update_with_preference(Some(&updated), &[steam, active], Some(active.device_id())),
+                PadPlan::Unchanged { matched } if matched == active
+            ));
+        }
+    }
+
+    #[test]
+    fn active_controller_selection_preserves_custom_bindings_and_respects_device_ordinal() {
+        let steam = steam_pad();
+        let existing = image(
+            steam.instance,
+            steam.identity().product,
+            TESTER_MAP,
+            PAD_SIZE + 4,
+        );
+        let first = candidate(0x20D6, 0xA713, 0, true);
+        let second = candidate(0x20D6, 0xA713, 1, true);
+        let (updated, chosen, _, map_written) = written(plan_pad_update_with_preference(
+            Some(&existing),
+            &[steam, first, second],
+            Some(second.device_id()),
+        ));
+        assert_eq!(chosen, second);
+        assert!(!map_written);
+        assert_eq!(&updated[IDENTITY_END..], &existing[IDENTITY_END..]);
+        let missing = PadDeviceId {
+            vendor: 0xFFFF,
+            product: 0xFFFF,
+            index: 0,
+        };
+        assert_eq!(
+            plan_pad_update_with_preference(Some(&existing), &[steam, first], Some(missing)),
+            PadPlan::Unchanged { matched: steam }
         );
     }
 

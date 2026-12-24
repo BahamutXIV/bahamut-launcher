@@ -49,3 +49,6 @@ directories = "5"
 [dev-dependencies]
 ring = "0.17"
 tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sdl2 = { version = "0.38", features = ["use-pkgconfig"] }

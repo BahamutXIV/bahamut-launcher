@@ -221,6 +221,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y \
             libwebkit2gtk-4.1-dev \
             libgtk-3-dev \
+            libsdl2-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev
 
@@ -274,6 +275,10 @@ jobs:
           tar -xJf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP"
           echo "LLVM_MINGW_ROOT=$RUNNER_TEMP/${asset%.tar.xz}" >> "$GITHUB_ENV"
 
+      - name: Verify reproducible Wine controller driver
+        if: runner.os == 'Linux'
+        run: python3 third_party/wine-controller/build.py --llvm-mingw "$LLVM_MINGW_ROOT" --check
+
       - name: Configure x86 client module (cross)
         if: runner.os != 'Windows'
         run: |
@@ -284,7 +289,7 @@ jobs:
 
       - name: Build x86 client module (cross)
         if: runner.os != 'Windows'
-        run: cmake --build out/client-mingw --config Release --target bahamut-loader bahamut screenshot discord-rpc
+        run: cmake --build out/client-mingw --config Release --target bahamut-loader bahamut bahamut-input-probe screenshot discord-rpc
 
       - name: Build release binary
         if: runner.os != 'macOS'

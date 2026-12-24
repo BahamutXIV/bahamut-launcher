@@ -16,6 +16,7 @@ KEYWORDS="-* ~amd64"
 RESTRICT="mirror strip"
 
 RDEPEND="
+	media-libs/libsdl2
 	net-libs/webkit-gtk:4.1
 	x11-libs/gtk+:3
 "
@@ -26,7 +27,7 @@ src_compile() { :; }
 
 src_install() {
 	insinto /opt/bahamut-launcher
-	doins -r .bahamut-launcher-package bahamut-loader.exe bahamut.dll \
+	doins -r .bahamut-launcher-package bahamut-loader.exe bahamut-input-probe.exe bahamut.dll \
 		plugins addons scripts licenses LICENSE.md README.md
 
 	exeinto /opt/bahamut-launcher

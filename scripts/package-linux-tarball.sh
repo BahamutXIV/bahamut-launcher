@@ -154,9 +154,10 @@ addon_ids=(chatlogs zonename packetlogger combatparser distance enemycast target
 license_files=(
     MinHook-LICENSE.txt Dear-ImGui-LICENSE.txt Lua-COPYRIGHT.txt Miniz-LICENSE.txt
     Inter-OFL.txt Cinzel-OFL.txt JetBrainsMono-OFL.txt MinGW-w64-runtime-COPYING.txt
+    Wine-controller-COPYING.LIB Wine-controller-README.md Wine-controller-source.tar.xz
 )
 expected_list=(
-    bahamut-launcher bahamut-loader.exe bahamut.dll
+    bahamut-launcher bahamut-loader.exe bahamut-input-probe.exe bahamut.dll
     plugins/screenshot.dll plugins/discord-rpc.dll
     LICENSE.md scripts/default.txt
 )

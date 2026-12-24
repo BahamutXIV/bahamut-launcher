@@ -182,6 +182,11 @@ The launcher chooses Wine in this order:
 Installing a newer engine removes superseded `wine-*` directories that contain
 the launcher's `.bahamut-sha256` marker. Directories without that marker are
 kept, except the engine's own destination, which installation replaces.
+The controller driver fix uses a separate `runtime/.controller-wine-*` cache,
+sharing unchanged files with the upstream engine where possible. Its source and
+LGPL license ship under `licenses/Wine-controller-*`; see the
+[build recipe](../third_party/wine-controller/README.md).
+
 `runtime/.wine-engine.lock` prevents concurrent installs. An install also
 removes `.wine-stage-*` directories left by interrupted installs.
 
@@ -614,6 +619,14 @@ Wine.
 
 ## Controller settings
 
+On Linux, launcher navigation reads controllers through native SDL and sends
+standard button and stick states to the interface. It does not depend on
+WebKitGTK exposing the browser Gamepad API. The Gamepad screen's Navigation
+switch still controls navigation, and actions are processed only while the
+launcher window has focus. Windows and macOS keep their browser input backend.
+Controller connection and native SDL startup failures appear in the launcher log.
+
+
 The retail client uses a game controller only when its per-user `config.pad`
 names that controller's exact DirectInput identity. Without a matching
 `config.pad`, it selects no controller. The public
@@ -624,52 +637,104 @@ client. Under Wine, each prefix assigns a
 controller its own identity, so a `config.pad` saved in another prefix, such
 as one made by Proton, does not match in the launcher's prefix.
 
-**Force Auto-Detect Gamepad** on the Gamepad Settings screen's Steam Deck card
-lets Play write that selection. It is off by default, is available only on
-Linux, and is saved in `config/controller.ini`:
+**Force Auto-Detect Gamepad** on the Gamepad Settings screen is enabled by
+default on Linux and saved in `config/controller.ini`:
 
 ```ini
 [controller]
-pad_setup = false
+pad_setup = true
 ```
 
-A missing file means off. Unknown keys are ignored. If the file cannot be
-read, Play continues with the setting off and logs a warning.
+A missing file or key means on. An explicit `false` is preserved. Unknown keys
+are ignored. Unreadable settings disable setup for that launch and log a warning.
 
-When the setting is on, each Play on Linux checks
-`<Documents>/My Games/FINAL FANTASY XIV/config.pad` against the controllers
-that Wine has recorded in the launcher's prefix and that the host currently
-reports:
+With setup enabled, Play configures Wine's `winebus` to enable SDL and standard
+controller mapping and disable the competing raw HID route. It leaves the evdev
+fallback available for devices SDL does not recognize. New prefixes receive
+these options after Wine installs its defaults, then end their initial Wine
+session so the driver reloads before the game starts. Existing running prefixes may need all
+their Wine programs closed and a relaunch for the options to take effect; the
+launcher never kills those programs. Switching setup off stops future automatic
+configuration; it does not undo registry settings already applied.
 
-- If `config.pad` already names a present controller, it is left unchanged,
-  including its button map.
-- If it names no present controller, only the controller identity is
-  replaced. The button map, flags, and remaining bytes are kept.
-- If it is missing or invalid, a new file is created with the client's
-  defaults.
-- The client's "XInput Compliant Gamepad" button map is written only when
-  every button is unassigned and the controller reports the Xbox 360
-  controller ID `045e:028e`. Other controllers get the identity only and keep
-  their existing button map; the launcher does not assign their buttons.
-- If no recorded controller is present, or several are present and none of
-  them is `045e:028e`, nothing is written.
+The packaged `bahamut-input-probe.exe` runs under the same Wine binary, prefix,
+and controller environment as the game. It enumerates attached DirectInput
+devices before Play and resolves the Documents folder inside that prefix. SDL's
+mapped gamepads normally expose an XInput-compatible interface while retaining
+their device IDs. There is no dependency on a previous game launch
+populating Wine's registry cache. If the probe is missing or fails, Play logs a
+warning and falls back to the older cache and host-device check.
 
-Before replacing a file, Play saves the previous bytes as `config.pad.bak` in
-the same folder, replacing an older backup. A failure in this step is logged
-and never stops Play. To undo it, turn the setting off, then copy
-`config.pad.bak` over `config.pad`, or delete `config.pad` so the client uses
-its defaults.
-The [User Settings and Macros](#user-settings-and-macros) backup also includes
-`config.pad`.
+Play checks `My Games/FINAL FANTASY XIV/config.pad` in Wine's Documents folder:
 
-Wine records a controller only after a program in the prefix has seen it. The
-first Play after the prefix is created, or after a new controller is first
-connected, therefore cannot select that controller; the next Play can. The
-step does not change the game's own Gamepad option, which the game stores
-separately under its `user` folder. Whether this selection makes a controller
-work in the game on a Steam Deck is unverified. See
-[Controller not detected in Gaming Mode](troubleshooting.md#controller-not-detected-in-gaming-mode)
-for the log lines it writes.
+- The controller used in the native Linux launcher is selected for the game,
+  even when a previously selected Steam virtual controller is still attached.
+  Buttons and deliberate stick movement switch the active controller; small
+  stick drift does not. This selection uses device IDs, without a brand allowlist.
+- An existing selection matching an attached controller keeps its custom button
+  map. A completely unassigned map gets the standard preset on the XInput route.
+- A stale selection gets its identity repaired while preserving custom mappings.
+- Missing or invalid files get a new selection. The XInput preset is used when
+  Wine's device interface identifies the XInput route and all buttons are
+  unassigned. SDL-mapped Steam, PlayStation and Nintendo controllers can use this
+  route while retaining their original vendor and product IDs.
+- A single controller is selected automatically; with several controllers,
+  the active launcher controller takes priority. If its identity is unavailable
+  or absent from Wine, an existing matching selection wins, followed by Steam
+  Input's virtual pad and the first Xbox-compatible controller. Other ambiguous
+  selections are left alone. This establishes the initial selection at launch.
+
+Replacements save the previous bytes as `config.pad.bak`. To undo selection
+changes, disable setup and copy that backup over `config.pad`. Setup failures
+are logged and do not stop Play. The game's separately stored input mode and
+existing keyboard/mouse bindings are preserved.
+
+The launcher supplies `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1` and
+`SDL_JOYSTICK_HIDAPI_STEAM=1` when unset. Explicit environment overrides,
+Steam's device filters, and custom SDL mappings are preserved. SDL runs in
+Wine's Unix driver; installing a Windows SDL DLL beside the game is unnecessary.
+The managed Wine 11.18 engine includes a fix for replacement controllers losing
+input after hot-plug. It is installed automatically in a separate engine cache;
+system Wine and `BAHAMUT_WINE` overrides are used unchanged. See
+[Hot swapping and verification](steam-controller.md#hot-swapping-and-verification).
+The native archive requires the host's 64-bit SDL2 library for the managed
+WoW64 runtime. The Flatpak builds its own SDL2 library.
+
+For Steam Controller and Steam Deck, use a Steam Input layout that outputs
+gamepad controls. This also applies to Steam's desktop layout when launching
+directly from Dolphin while Steam is running. Trackpad,
+gyro, keyboard and mouse assignments remain controlled by the Steam layout.
+Use gamepad mode for SDL controller navigation. A keyboard-mode D-pad or
+overlapping arrow-key binding can also send keyboard navigation, causing one
+tap to move twice; see [Duplicate D-pad input](steam-controller.md#duplicate-d-pad-input).
+Devices must be accessible to the user and, for Flatpak, inside the sandbox.
+With the packaged client extension loaded, automatic setup also enables hot
+swapping during the game. Connect a pad after Play, or press a button or move a
+stick deliberately on another connected pad to take control. Small stick drift,
+old held buttons, and connecting an idle pad do not steal the active selection.
+Disconnecting the active pad releases buttons and axes and falls back to another
+connected pad. The extension keeps a retail-owned XInput record selected across
+physical disconnects and binds it to the next active Wine XInput slot. It uses
+the game's existing mappings, deadzones, focus handling and repeat logic;
+retail enumeration serials are not used as device identities. A handoff includes
+one neutral input frame so held actions cannot carry over between controllers.
+New connections are checked every 250 ms; Wine enumeration can take longer.
+Device-change notifications trigger an immediate slot check and release held
+input even when a replacement reuses the same XInput slot. The retail device
+list is refreshed only when no XInput record exists, with retries at most once
+a second. Handoffs log the connected slot mask, active slot and selected retail
+record in `logs/wine.log`. Input traces include a five-second heartbeat and
+device count; separate render-thread observations help distinguish a stopped
+game input loop from missing Wine devices.
+
+Hot swapping applies to SDL-mapped gamepads exposed through Wine's XInput route,
+including Steam Input's virtual pad, without a vendor allowlist. Disabling
+`pad_setup` disables this runtime behavior too. A launch without the client
+extension keeps the retail game's original connection behavior. Unmapped
+joysticks may need manual button assignment; arbitrary wheels, flight sticks,
+and vendor-specific features are not guaranteed. Physical controller and live
+retail-game validation remains required; see
+[Steam controller layouts](steam-controller.md).
 
 ## Client controls
 

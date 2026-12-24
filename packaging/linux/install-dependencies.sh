@@ -327,7 +327,7 @@ lib_installed() {
 # winealsa.so; missing ones are reported, never fatal.
 engine_libs=(libX11.so.6 libXext.so.6 libXcomposite.so.1 libXcursor.so.1 libXfixes.so.3
     libXi.so.6 libXinerama.so.1 libXrandr.so.2 libXrender.so.1 libXxf86vm.so.1 libGL.so.1
-    libfreetype.so.6 libfontconfig.so.1)
+    libfreetype.so.6 libfontconfig.so.1 libSDL2-2.0.so.0)
 engine_missing=()
 audio_lib=""
 
@@ -423,11 +423,11 @@ pkg_list=()
 set_packages() {
     local tool
     case "$distro" in
-        gentoo) pkg_list=(net-libs/webkit-gtk:4.1 'x11-libs/gtk+:3') ;;
-        debian | ubuntu) pkg_list=(libwebkit2gtk-4.1-0) ;;
-        fedora) pkg_list=(webkit2gtk4.1) ;;
-        arch) pkg_list=(webkit2gtk-4.1) ;;
-        opensuse) pkg_list=(libwebkit2gtk-4_1-0) ;;
+        gentoo) pkg_list=(net-libs/webkit-gtk:4.1 'x11-libs/gtk+:3' media-libs/libsdl2) ;;
+        debian | ubuntu) pkg_list=(libwebkit2gtk-4.1-0 libsdl2-2.0-0) ;;
+        fedora) pkg_list=(webkit2gtk4.1 SDL2) ;;
+        arch) pkg_list=(webkit2gtk-4.1 sdl2-compat) ;;
+        opensuse) pkg_list=(libwebkit2gtk-4_1-0 libSDL2-2_0-0) ;;
         *) pkg_list=() ;;
     esac
     for tool in ${tool_missing[@]+"${tool_missing[@]}"}; do
@@ -540,8 +540,12 @@ run_checks() {
 }
 
 # installable: a distribution package can fix something the report found.
+sdl_missing() {
+    [[ " ${engine_missing[*]} " == *" libSDL2-2.0.so.0 "* ]]
+}
+
 installable() {
-    [ "$lib_state" = "missing" ] || [ "${#tool_missing[@]}" -gt 0 ]
+    [ "$lib_state" = "missing" ] || [ "${#tool_missing[@]}" -gt 0 ] || sdl_missing
 }
 
 # Prints the report and sets result to the exit code.
@@ -632,7 +636,7 @@ report() {
         cannot | arch) result=3 ;;
         too_old) result=5 ;;
         *)
-            if [ "$lib_state" = "missing" ] || [ "${#tool_missing[@]}" -gt 0 ] ||
+            if [ "$lib_state" = "missing" ] || [ "${#tool_missing[@]}" -gt 0 ] || sdl_missing ||
                 { [ "$wine_state" != "ok" ] && [ "$wine_state" != "managed" ]; }; then
                 result=1
             else

@@ -113,6 +113,7 @@ add_copy() {
 }
 
 add_copy "$launcher_binary" "$destination/bahamut-launcher"
+add_copy "$client_build_dir/bahamut-input-probe.exe" "$destination/bahamut-input-probe.exe"
 add_copy "$client_build_dir/bahamut-loader.exe" "$destination/bahamut-loader.exe"
 add_copy "$client_build_dir/bahamut.dll" "$destination/bahamut.dll"
 add_copy "$client_build_dir/screenshot.dll" "$destination/plugins/screenshot.dll"
@@ -127,6 +128,9 @@ add_copy "$repo_root/src-tauri/ui/assets/licenses/Inter-OFL.txt" "$destination/l
 add_copy "$repo_root/src-tauri/ui/assets/licenses/Cinzel-OFL.txt" "$destination/licenses/Cinzel-OFL.txt"
 add_copy "$repo_root/src-tauri/ui/assets/licenses/JetBrainsMono-OFL.txt" "$destination/licenses/JetBrainsMono-OFL.txt"
 add_copy "$repo_root/src-tauri/ui/assets/licenses/MinGW-w64-runtime-COPYING.txt" "$destination/licenses/MinGW-w64-runtime-COPYING.txt"
+add_copy "$repo_root/third_party/wine-controller/COPYING.LIB" "$destination/licenses/Wine-controller-COPYING.LIB"
+add_copy "$repo_root/third_party/wine-controller/README.md" "$destination/licenses/Wine-controller-README.md"
+add_copy "$repo_root/third_party/wine-controller/source.tar.xz" "$destination/licenses/Wine-controller-source.tar.xz"
 
 addon_names="chatlogs zonename packetlogger combatparser distance enemycast targethp fps pos wiki targetlines nolock autologin gearsets"
 for name in $addon_names; do
@@ -243,6 +247,7 @@ fi
 expected_files=(
     'bahamut-launcher'
     'bahamut-loader.exe'
+    'bahamut-input-probe.exe'
     'bahamut.dll'
     'plugins/screenshot.dll'
     'plugins/discord-rpc.dll'
@@ -256,6 +261,9 @@ expected_files=(
     'licenses/JetBrainsMono-OFL.txt'
     'licenses/Miniz-LICENSE.txt'
     'licenses/MinGW-w64-runtime-COPYING.txt'
+    'licenses/Wine-controller-COPYING.LIB'
+    'licenses/Wine-controller-README.md'
+    'licenses/Wine-controller-source.tar.xz'
     'addons/chatlogs/addon.toml'
     'addons/chatlogs/chatlogs.lua'
     'addons/zonename/addon.toml'

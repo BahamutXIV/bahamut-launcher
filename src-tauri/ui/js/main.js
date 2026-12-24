@@ -1,3 +1,4 @@
+import { createGamepadSource } from './gamepad-source.js';
 import { body, launcherShell, tauriInvoke, home, settingsState, extensionState, invoke, selectedServer, normalizeLauncherLog } from './runtime.js';
 import { renderChoice, setNestedValue, queueGameSettingsUpdate, queueBorderlessMonitorUpdate, graphicsRangeSelection, renderGraphicsRangePreview, queueObjectDistanceSelection, queueCameraZoomSelection, queueLauncherBehaviorUpdate, queueNativeResolutionOverrideUpdate, queuePadSetupUpdate, hydratePadSetup, hydrateSettings, renderServerSettings, renderGameSettingProgress, queueClientKindUpdate } from './settings.js';
 import { hydrateExtensions, renderExtensionLibrary } from './extensions.js';
@@ -193,7 +194,7 @@ function activateRoute(route, focusTab = false) {
   });
   document.querySelector('[data-utility="gamepad"]').setAttribute('aria-pressed', 'false');
   document.querySelector('[data-utility="help"]').setAttribute('aria-pressed', 'false');
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
   if (route === 'settings') {
     hydrateSettings();
     if (document.querySelector('[data-settings-pane="misc"][data-active]')) hydrateConfigToolSupport();
@@ -213,7 +214,7 @@ function activateGamepadScreen(focusRegion = false) {
   });
   document.querySelector('[data-utility="gamepad"]').setAttribute('aria-pressed', 'true');
   document.querySelector('[data-utility="help"]').setAttribute('aria-pressed', 'false');
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
   hydrateConfigToolSupport();
   hydratePadSetup();
   if (focusRegion) focusAdjacentRegion(1);
@@ -231,7 +232,7 @@ function activateHelpScreen(focusRegion = false) {
   });
   document.querySelector('[data-utility="gamepad"]').setAttribute('aria-pressed', 'false');
   document.querySelector('[data-utility="help"]').setAttribute('aria-pressed', 'true');
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
   hydrateHelpPage();
   if (focusRegion) focusAdjacentRegion(1);
 }
@@ -261,7 +262,7 @@ async function hydrateConfigToolSupport() {
     && (!button.closest('[data-settings-pane]') || button.closest('[data-settings-pane][data-active]')))
     || buttons[0];
   const feedback = feedbackToken(activeButton);
-  updateControllerLabel(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateControllerLabel(gamepadSource.current());
   if (!tauriInvoke) {
     if (feedbackCurrent(feedback)) buttons.forEach(button => { button.hidden = true; });
     return;
@@ -330,7 +331,7 @@ function activateProfilesScreen(focusRegion = false) {
   });
   document.querySelector('[data-utility="gamepad"]').setAttribute('aria-pressed', 'false');
   document.querySelector('[data-utility="help"]').setAttribute('aria-pressed', 'false');
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
   hydrateProfiles();
   if (focusRegion) focusAdjacentRegion(1);
 }
@@ -407,7 +408,7 @@ document.addEventListener('click', event => {
       controllerStates.clear();
       resetGamepadModes();
     }
-    updateControllerLabel(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+    updateControllerLabel(gamepadSource.current());
   }
   const action = event.target.closest('[data-action]');
   if (!action) return;
@@ -644,7 +645,8 @@ const savedTheme = localStorage.getItem('bahamut-theme');
 if (savedTheme === 'light' || savedTheme === 'dark') body.dataset.theme = savedTheme;
 syncThemeToggle();
 renderChoice('[data-gamepad-choice]', localStorage.getItem('bahamut-gamepad-enabled') !== 'false', 'gamepadChoice');
-const GAMEPAD_ACTIVE_POLL_MS = 90;
+const GAMEPAD_ACTIVE_POLL_MS = 16;
+const gamepadSource = createGamepadSource(tauriInvoke, () => navigator.getGamepads ? navigator.getGamepads() : []);
 const GAMEPAD_IDLE_POLL_MS = 250;
 const GAMEPAD_INITIAL_REPEAT_MS = 320;
 const GAMEPAD_REPEAT_MS = 120;
@@ -1150,7 +1152,7 @@ function runControllerAction(action) {
   if (closingDialog.open) return;
   body.dataset.inputMode = 'gamepad';
   gamepadPromptsHiddenAfterPointer = false;
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
   const directional = ['up', 'down', 'left', 'right'].includes(action);
   if (document.querySelector('dialog[open][data-gamepad-region]')) {
     if (directional) focusByDirection(action);
@@ -1233,7 +1235,9 @@ function updateGamepadPrompts(gamepads) {
 }
 
 function selectActiveGamepad(gamepads, currentIndex) {
-  return gamepads.find(gamepad => gamepad && gamepad.index === currentIndex) || gamepads.find(Boolean) || null;
+  return gamepads.find(gamepad => gamepad?.active)
+    || gamepads.find(gamepad => gamepad && gamepad.index === currentIndex)
+    || gamepads.find(Boolean) || null;
 }
 
 function updateControllerLabel(gamepads) {
@@ -1246,28 +1250,33 @@ function updateControllerLabel(gamepads) {
   else label.textContent = `Gamepad detected: ${controllerFamily(active)}`;
 }
 
-function pollGamepads() {
-  const gamepads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+async function pollGamepads() {
+  const gamepads = await gamepadSource.read();
   const connectedIndexes = new Set(gamepads.filter(Boolean).map(gamepad => gamepad.index));
   for (const index of controllerStates.keys()) {
     if (!connectedIndexes.has(index)) controllerStates.delete(index);
   }
   const activeGamepad = selectActiveGamepad(gamepads, activeControllerIndex);
+  if (activeGamepad && activeGamepad.index !== activeControllerIndex) {
+    controllerStates.delete(activeGamepad.index);
+    resetGamepadModes();
+  }
   activeControllerIndex = activeGamepad ? activeGamepad.index : null;
   if (!activeGamepad) resetGamepadModes();
-  if (activeGamepad && gamepadEnabled()) {
+  const navigationActive = activeGamepad && gamepadEnabled() && document.hasFocus();
+  if (navigationActive) {
     const actions = readControllerActions(activeGamepad, controllerStates.get(activeGamepad.index));
     actions.forEach(runControllerAction);
   }
   updateControllerLabel(gamepads);
-  setTimeout(pollGamepads, activeGamepad && gamepadEnabled() ? GAMEPAD_ACTIVE_POLL_MS : GAMEPAD_IDLE_POLL_MS);
+  setTimeout(pollGamepads, navigationActive ? GAMEPAD_ACTIVE_POLL_MS : GAMEPAD_IDLE_POLL_MS);
 }
 
 function usePointerInput() {
   body.dataset.inputMode = 'pointer';
   gamepadPromptsHiddenAfterPointer = true;
   resetGamepadModes();
-  updateGamepadPrompts(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateGamepadPrompts(gamepadSource.current());
 }
 
 function trackMouseMovement(event) {
@@ -1289,11 +1298,11 @@ window.addEventListener('keydown', () => {
 }, { passive:true });
 window.addEventListener('gamepadconnected', event => {
   if (activeControllerIndex == null) activeControllerIndex = event.gamepad.index;
-  updateControllerLabel(navigator.getGamepads ? [...navigator.getGamepads()] : []);
+  updateControllerLabel(gamepadSource.current());
 });
 window.addEventListener('gamepaddisconnected', event => {
   controllerStates.delete(event.gamepad.index);
-  const gamepads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  const gamepads = gamepadSource.current();
   if (activeControllerIndex === event.gamepad.index) activeControllerIndex = selectActiveGamepad(gamepads, null)?.index ?? null;
   resetGamepadModes();
   updateControllerLabel(gamepads);

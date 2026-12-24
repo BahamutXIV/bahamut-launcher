@@ -125,7 +125,7 @@ if [[ $skip_build -eq 0 ]]; then
     (cd "$repo_root" && cargo build -p bahamut-launcher-shell ${cargo_flags[@]+"${cargo_flags[@]}"})
 fi
 
-for artifact in bahamut-loader.exe bahamut.dll screenshot.dll discord-rpc.dll; do
+for artifact in bahamut-loader.exe bahamut-input-probe.exe bahamut.dll screenshot.dll discord-rpc.dll; do
     [[ -f "$client_build/$artifact" ]] || fail "missing client build output: $client_build/$artifact"
 done
 [[ -x "$launcher_binary" ]] || fail "missing launcher build output: $launcher_binary"

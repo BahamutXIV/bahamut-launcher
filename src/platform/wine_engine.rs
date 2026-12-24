@@ -24,14 +24,18 @@ const ENGINE_I386_NTDLL: &str = "lib/wine/i386-windows/ntdll.dll";
 
 static NEXT_STAGING_ID: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(target_os = "linux")]
+mod controller_driver;
+
 /// Return the engine directory, installing the pinned engine when no verified copy exists.
 #[cfg(target_os = "linux")]
 pub(super) fn ensure_engine(cache_root: &Path) -> Result<PathBuf, String> {
-    ensure_engine_with_pin(
+    let engine = ensure_engine_with_pin(
         cache_root,
         super::runtime_archive::LINUX_WINE_11_18_WOW64,
         &engine_archive_top_dir(),
-    )
+    )?;
+    controller_driver::ensure_engine(cache_root, &engine)
 }
 
 /// Top-level directory inside the pinned engine archive.

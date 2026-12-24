@@ -9,6 +9,7 @@ use bahamut_launcher::config::extension_config::ExtensionsConfig;
 use bahamut_launcher::config::launcher_ini::LauncherConfig;
 use bahamut_launcher::config::preferences::{ClientKind, DisplayMode, ScreenshotSettings};
 use bahamut_launcher::config::retail_game;
+use bahamut_launcher::config::retail_pad::PadDeviceId;
 use bahamut_launcher::content;
 use bahamut_launcher::install_check::{self, InstallState};
 use bahamut_launcher::login::dev_token::parse_dev_token;
@@ -154,6 +155,8 @@ pub(crate) fn launch_game_inner(
             &token,
             &extension_config,
             &screenshot,
+            app.state::<crate::gamepads::LauncherGamepads>()
+                .preferred_controller(),
         )?,
         ClientKind::Native => launch_native_client(
             &config,
@@ -176,6 +179,7 @@ fn launch_retail_client(
     token: &str,
     extension_config: &ExtensionsConfig,
     screenshot: &ScreenshotSettings,
+    preferred_gamepad: Option<PadDeviceId>,
 ) -> Result<platform::LaunchedGame, AuthError> {
     crate::prerequisites::ensure_x86_vc_runtime_for_game()
         .map_err(|error| AuthError::with_message("prerequisite", error.to_string()))?;
@@ -188,6 +192,7 @@ fn launch_retail_client(
         borderless_monitor: config.preferences.launcher.borderless_monitor.clone(),
         extension_artifacts,
         gamepad_setup: launch_gamepad_setup(cfg!(target_os = "linux"), ControllerConfig::load()),
+        preferred_gamepad,
         server_id: profile.stable_id(),
     };
 
