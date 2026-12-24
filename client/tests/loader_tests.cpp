@@ -1037,7 +1037,7 @@ int wmain(int argc, wchar_t** argv)
                                               "directinput_a_forward=1 "
                                               "directinput_disconnect=1 directinput_reconnect=1") != std::string::npos &&
                                           success;
-    success                             = directInputResult.find("original_calls=120") != std::string::npos && success;
+    success                             = directInputResult.find("directinput_original_calls=120") != std::string::npos && success;
     SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_BOUNDARY", nullptr);
     SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_RESULT_FILE", nullptr);
 
@@ -1126,7 +1126,7 @@ int wmain(int argc, wchar_t** argv)
 
     // The stub copies this literal into its DirectInput result, so the result
     // shows whether the client ran with the patched bytes.
-    const auto originalCallsRva = UniqueTextRva(stub, " original_calls=");
+    const auto originalCallsRva = UniqueTextRva(stub, " directinput_original_calls=");
     if (!originalCallsRva)
     {
         std::cerr << "patch_is_visible_to_client failed: stub literal is missing or not unique\n";
@@ -1139,9 +1139,9 @@ int wmain(int argc, wchar_t** argv)
         DeleteFileW(patchResultPath.c_str());
         SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_BOUNDARY", L"1");
         SetEnvironmentVariableW(L"BAHAMUT_TEST_DIRECTINPUT_RESULT_FILE", patchResultPath.c_str());
-        const RunResult   patched       = RunHelper(helper, CommonArgs(stub, runtime, 37) + PatchArgument(*originalCallsRva, " ORIGINAL_CALLS="));
+        const RunResult   patched       = RunHelper(helper, CommonArgs(stub, runtime, 37) + PatchArgument(*originalCallsRva, " DIRECTINPUT_ORIGINAL_CALLS="));
         const std::string patchedResult = ReadText(patchResultPath);
-        if (patchedResult.find(" ORIGINAL_CALLS=") == std::string::npos || patchedResult.find(" original_calls=") != std::string::npos)
+        if (patchedResult.find(" DIRECTINPUT_ORIGINAL_CALLS=") == std::string::npos || patchedResult.find(" directinput_original_calls=") != std::string::npos)
         {
             std::cerr << "patch_is_visible_to_client failed: result=" << patchedResult
                       << " exit=" << patched.exitCode << " output=" << patched.output << "\n";

@@ -156,7 +156,9 @@ void RecordDirectInputResult()
              << " directinput_a_forward=" << (gDirectInputAForwarded ? 1 : 0)
              << " directinput_disconnect=" << (gDirectInputDisconnected ? 1 : 0)
              << " directinput_reconnect=" << (gDirectInputReconnected ? 1 : 0)
-             << " original_calls=" << gStubPadOriginalCalls << "\n";
+             // The loader patch test needs a literal unique to this result,
+             // even in Debug builds that do not pool identical strings.
+             << " directinput_original_calls=" << gStubPadOriginalCalls << "\n";
     }
 }
 

@@ -952,6 +952,8 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_x86_64_without_system_wine_exits_0(self):
         self.simulate_host()
+        # Wine selection must not depend on SDL2 being installed on the CI host.
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("wine: the launcher downloads its own Wine on the first Play\n", result.stdout)
@@ -961,6 +963,7 @@ class DependencyClassificationTests(unittest.TestCase):
 
     def test_system_wine_is_reported_as_the_fallback(self):
         self.simulate_host()
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         wine = self.stub_system_wine()
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -969,6 +972,7 @@ class DependencyClassificationTests(unittest.TestCase):
     def test_unusable_system_wine_does_not_change_the_exit_code(self):
         # No i386-windows tree next to it, and a version older than 7.
         self.simulate_host()
+        self.dependency_root("ID=ubuntu\n", libs=self.ENGINE_LIBS)
         self.stub_system_wine("wine-6.0.3")
         result = self.check(self.LIBS_OK)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
