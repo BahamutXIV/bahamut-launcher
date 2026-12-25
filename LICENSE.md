@@ -31,6 +31,7 @@ The following files under `src-tauri/ui/assets/` remain the property of
 Square Enix and are outside the MIT grant:
 
 - `background-day.png` and `background-night.png`
+- `background-mask.png` and `background-night-sky.jpg`, derived from them
 - `news-placeholder.jpg`
 - `theme-day.png` and `theme-night.png`
 
