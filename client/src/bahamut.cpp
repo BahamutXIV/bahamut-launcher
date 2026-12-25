@@ -12,7 +12,9 @@
 #include "gearsets_debug_service.h"
 #include "gearsets_native_executor.h"
 #include "gearsets_runtime.h"
+#include "ground.h"
 #include "input.h"
+#include "kinematic.h"
 #include "native_plugin_host.h"
 #include "object_distance.h"
 #include "overlay.h"
@@ -392,6 +394,8 @@ public:
             return 12;
         }
         InstallFrameInput();
+        InstallGround();
+        InstallKinematic();
         InstallSprint();
         InstallActionMovement(manifests, manifestsById);
         bahamut_client::StartTargetlinesRenderer(&targetDistance_, &targetlines_, addonHost_.TargetlinesEnabled() || runtimeCommands_.IsInstalled("targetlines"));
