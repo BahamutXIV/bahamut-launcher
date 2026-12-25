@@ -759,6 +759,17 @@ constexpr std::array<std::uint8_t, 7> kMousePublishSignature = { 0x6A, 0xFF, 0x6
 constexpr std::size_t                 kPreviousMouseOffset   = 0x28;
 constexpr std::size_t                 kMouseButtonsIndex     = 3;
 constexpr std::uint32_t               kRightMouseButton      = 4;
+constexpr std::uint32_t               kLeftAndRightButtons   = 5;
+// The interface elements under the pointer and behind all the windows, whose input part is at 0xB4.
+constexpr std::uintptr_t kPointedElement     = 0x01357028;
+constexpr std::uintptr_t kDesktopElement     = 0x013597F8;
+constexpr std::size_t    kElementInputOffset = 0xB4;
+// FUN_00547570: turns the held keys of a binding into a direction, from -100 to 100. Forward is -100.
+constexpr std::uintptr_t               kMoveKeysRva          = 0x00147570;
+constexpr std::array<std::uint8_t, 12> kMoveKeysSignature    = { 0x51, 0x53, 0x55, 0x8B, 0x6C, 0x24, 0x10, 0x56, 0x8B, 0x74, 0x24, 0x18 };
+constexpr std::uintptr_t               kMoveCommand          = 0x013390D8;
+constexpr std::size_t                  kBindingCommandOffset = 0x18;
+constexpr std::size_t                  kBindingForwardOffset = 0x78;
 // FUN_00617A80: builds the view. The blend time falls from 30 to 0 in one second.
 constexpr std::uintptr_t               kCameraViewRva       = 0x00217A80;
 constexpr std::array<std::uint8_t, 12> kCameraViewSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x64, 0x01, 0x00, 0x00 };
@@ -826,6 +837,7 @@ using ButtonRepeatFunction = unsigned(__thiscall*)(void*, unsigned, unsigned);
 using KeyRepeatFunction    = void(__thiscall*)(void*, void*, unsigned, unsigned);
 using CameraViewFunction   = void(__thiscall*)(void*, float);
 using MousePublishFunction = void(__thiscall*)(void*, const std::uint32_t*, unsigned);
+using MoveKeysFunction     = unsigned(__thiscall*)(void*, void*, void*);
 using MapArrangeFunction   = void*(__thiscall*)(void*, void*, const float*);
 using MapUpdateFunction    = void(__thiscall*)(void*);
 using BodyPositionFunction = float*(__thiscall*)(void*, float*);
@@ -838,6 +850,7 @@ InputPacingFunction  gOriginalInputPacing  = nullptr;
 ButtonRepeatFunction gOriginalButtonRepeat = nullptr;
 KeyRepeatFunction    gOriginalKeyRepeat    = nullptr;
 MousePublishFunction gOriginalMousePublish = nullptr;
+MoveKeysFunction     gOriginalMoveKeys     = nullptr;
 CameraViewFunction   gOriginalCameraView   = nullptr;
 MapArrangeFunction   gOriginalMapArrange   = nullptr;
 MapUpdateFunction    gUpdateMapPicture     = nullptr;
@@ -855,6 +868,7 @@ HANDLE               gInputPassEvent       = nullptr;
 std::atomic<bool>    gInputLoopWaiting{ false };
 std::atomic<float>   gInputPollMs{ 1000.0F / 30.0F };
 std::atomic<bool>    gCameraDragging{ false };
+std::atomic<bool>    gMouseMovesForward{ false };
 
 // Called on the input thread only.
 void MeasureInputPoll()
@@ -906,12 +920,34 @@ void __fastcall HookedMousePublish(void* publisher, void*, const std::uint32_t* 
 {
     const bool dragging = (state[kMouseButtonsIndex] & kRightMouseButton) != 0;
     gCameraDragging.store(dragging, std::memory_order_relaxed);
+    // Only presses that start on the game world count, not on a window.
+    static bool         onWorld = false;
+    const std::uint32_t held    = state[kMouseButtonsIndex] & kLeftAndRightButtons;
+    if (held == 0)
+    {
+        onWorld = *reinterpret_cast<const std::uintptr_t*>(kPointedElement) == *reinterpret_cast<const std::uintptr_t*>(kDesktopElement) + kElementInputOffset;
+    }
+    gMouseMovesForward.store(onWorld && held == kLeftAndRightButtons, std::memory_order_relaxed);
     if (dragging)
     {
         // Drags recenter the cursor, so steady movement repeats positions that the client would drop.
         *reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(publisher) + kPreviousMouseOffset) = ~state[0];
     }
     gOriginalMousePublish(publisher, state, sequence);
+}
+
+unsigned __fastcall HookedMoveKeys(void* binding, void*, void* gesture, void* keyboard)
+{
+    const unsigned moving  = gOriginalMoveKeys(binding, gesture, keyboard);
+    auto* const    bytes   = static_cast<std::uint8_t*>(binding);
+    auto&          forward = *reinterpret_cast<std::int32_t*>(bytes + kBindingForwardOffset);
+    const auto     command = *reinterpret_cast<const std::uintptr_t*>(bytes + kBindingCommandOffset);
+    if (command != kMoveCommand || !gMouseMovesForward.load(std::memory_order_relaxed))
+    {
+        return moving;
+    }
+    forward = -100;
+    return 1;
 }
 
 struct CameraDirection
@@ -1353,6 +1389,7 @@ void InstallFrameInput()
         InputHook{ ResolveInputTarget(kKeyRepeatRva, kKeyRepeatSignature), reinterpret_cast<void*>(&HookedKeyRepeat), reinterpret_cast<void**>(&gOriginalKeyRepeat) },
         InputHook{ ResolveInputTarget(kCameraViewRva, kCameraViewSignature), reinterpret_cast<void*>(&HookedCameraView), reinterpret_cast<void**>(&gOriginalCameraView) },
         InputHook{ ResolveInputTarget(kMousePublishRva, kMousePublishSignature), reinterpret_cast<void*>(&HookedMousePublish), reinterpret_cast<void**>(&gOriginalMousePublish) },
+        InputHook{ ResolveInputTarget(kMoveKeysRva, kMoveKeysSignature), reinterpret_cast<void*>(&HookedMoveKeys), reinterpret_cast<void**>(&gOriginalMoveKeys) },
         InputHook{ ResolveInputTarget(kMapArrangeRva, kMapArrangeSignature), reinterpret_cast<void*>(&HookedMapArrange), reinterpret_cast<void**>(&gOriginalMapArrange) },
         InputHook{ ResolveInputTarget(kMapTickRva, kMapTickSignature), reinterpret_cast<void*>(&HookedMapTick), reinterpret_cast<void**>(&gOriginalMapTick) },
         InputHook{ ResolveInputTarget(kBodyPositionRva, kBodyPositionSignature), reinterpret_cast<void*>(&HookedBodyPosition), reinterpret_cast<void**>(&gOriginalBodyPosition) },
