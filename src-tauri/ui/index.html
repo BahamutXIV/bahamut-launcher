@@ -13,6 +13,8 @@
 <body data-theme="dark">
   <!-- Selected SVG glyphs are Lucide 0.548.0; see assets/licenses/Lucide-LICENSE.txt. -->
   <div class="launcher-shell">
+    <canvas class="background" id="background" aria-hidden="true"></canvas>
+    <div class="curtain" aria-hidden="true"></div>
     <header class="topbar" data-window-drag-region>
       <div class="brand">
         <img src="assets/brand-logo-night.png" alt="">
@@ -218,10 +220,10 @@
               </article>
               <article class="settings-card settings-card--backups glass-panel" data-gamepad-region data-gamepad-region-order="2" tabindex="-1">
                 <h2>User Settings and Macros</h2>
-                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="User Settings and Macros backups"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-backup-action="create" data-backup-target="user-settings">Backup</button><button class="settings-action settings-action--secondary" type="button" data-backup-action="restore" data-backup-target="user-settings">Restore</button></div></div>
+                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="User Settings and Macros backups"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-backup-action="create" data-backup-target="user-settings">Backup</button><button class="settings-action" type="button" data-backup-action="restore" data-backup-target="user-settings">Restore</button></div></div>
                 <h2>Extensions</h2>
-                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="Extensions backups"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-backup-action="create" data-backup-target="extensions">Backup</button><button class="settings-action settings-action--secondary" type="button" data-backup-action="restore" data-backup-target="extensions">Restore</button></div></div>
-                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="Backup and install folders"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-extension-folder="backups">Open Backup Folder</button><button class="settings-action settings-action--secondary" type="button" data-extension-folder="install">Open Install Folder</button></div></div>
+                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="Extensions backups"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-backup-action="create" data-backup-target="extensions">Backup</button><button class="settings-action" type="button" data-backup-action="restore" data-backup-target="extensions">Restore</button></div></div>
+                <div class="settings-field settings-field--full" role="group" tabindex="-1" data-gamepad-settings-row aria-label="Backup and install folders"><div class="settings-action-row"><button class="settings-action accent-action" type="button" data-extension-folder="backups">Open Backup Folder</button><button class="settings-action" type="button" data-extension-folder="install">Open Install Folder</button></div></div>
 
                 <div class="settings-field settings-field--full settings-field--screenshots" role="group" tabindex="-1" data-gamepad-settings-row aria-label="Open screenshots folder"><button class="settings-action accent-action" type="button" data-extension-folder="screenshots">Open Screenshots Folder</button></div>
               </article>
@@ -348,7 +350,7 @@
       <p id="settings-confirmation-copy"></p>
       <div class="confirmation-dialog-actions">
         <button class="settings-action accent-action" id="settings-confirmation-confirm" type="button">Confirm</button>
-        <button class="settings-action settings-action--secondary" id="settings-confirmation-cancel" type="button">Cancel</button>
+        <button class="settings-action" id="settings-confirmation-cancel" type="button">Cancel</button>
       </div>
     </dialog>
     <dialog class="confirmation-dialog glass-panel" id="launcher-closing-dialog" aria-labelledby="launcher-closing-title" aria-describedby="launcher-closing-copy">
@@ -367,6 +369,7 @@
     </aside>
   </div>
 
+  <script type="module" src="js/background.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

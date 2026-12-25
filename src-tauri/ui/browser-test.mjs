@@ -24,6 +24,7 @@ const UI_FILES = new Map([
   ['/css/shell.css', [new URL('./css/shell.css', import.meta.url), 'text/css; charset=utf-8']],
   ['/css/screens.css', [new URL('./css/screens.css', import.meta.url), 'text/css; charset=utf-8']],
   ['/css/components.css', [new URL('./css/components.css', import.meta.url), 'text/css; charset=utf-8']],
+  ['/js/background.js', [new URL('./js/background.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/feedback.js', [new URL('./js/feedback.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/runtime.js', [new URL('./js/runtime.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/settings.js', [new URL('./js/settings.js', import.meta.url), 'text/javascript; charset=utf-8']],
@@ -32,6 +33,8 @@ const UI_FILES = new Map([
   ['/js/home.js', [new URL('./js/home.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/gamepad-source.js', [new URL('./js/gamepad-source.js', import.meta.url), 'text/javascript; charset=utf-8']],
   ['/js/main.js', [new URL('./js/main.js', import.meta.url), 'text/javascript; charset=utf-8']],
+  ['/assets/background-mask.png', [new URL('./assets/background-mask.png', import.meta.url), 'image/png']],
+  ['/assets/background-night-sky.jpg', [new URL('./assets/background-night-sky.jpg', import.meta.url), 'image/jpeg']],
   ['/assets/theme-day.png', [DAY_THEME_ICON_PATH, 'image/png']],
   ['/assets/theme-night.png', [NIGHT_THEME_ICON_PATH, 'image/png']],
   ['/assets/news-placeholder.jpg', [NEWS_PLACEHOLDER_PATH, 'image/jpeg']],
@@ -211,6 +214,7 @@ async function setupBrowserTest(t) {
   devtools = await connectDevTools(debugPort);
   await devtools.send('Page.addScriptToEvaluateOnNewDocument', { source: evaluateScript() });
   await devtools.send('Page.enable');
+  await devtools.send('Emulation.setEmulatedMedia', { features:[{ name:'prefers-reduced-motion', value:'reduce' }] });
   await devtools.send('Runtime.enable');
   return { devtools, httpPort };
 }
@@ -1174,7 +1178,7 @@ test('home_auth_and_terminal_install_states', async t => {
       '--font-body','--font-display','--font-mono','--font-console',
       '--panel','--panel-compact','--panel-sunk','--border','--border-accent',
       '--card-radius','--card-radius-inner','--card-shadow','--focus',
-      '--control-subtle-bg','--control-secondary-bg','--accent-soft-bg','--accent-emphasis-bg',
+      '--control-subtle-bg','--accent-soft-bg','--accent-emphasis-bg',
       '--action-fill-start','--action-fill-end','--on-accent',
       '--disabled-bg','--disabled-border','--disabled-text','--disabled-opacity',
       '--help-log-bg','--help-log-text',
@@ -1186,11 +1190,8 @@ test('home_auth_and_terminal_install_states', async t => {
     const assertMainCardSurfaces = themeName => {
       const panelColor = resolveTokenColor('--panel');
       if (parseColor(panelColor)[3] !== .8) throw new Error(themeName + ' main cards do not share the accepted opacity');
-      const inconsistent = [...document.querySelectorAll('.glass-panel:not(dialog)')].find(panel => {
-        const style = getComputedStyle(panel);
-        return style.backgroundColor !== panelColor || style.backdropFilter !== 'blur(4px)' || style.opacity !== '1';
-      });
-      if (inconsistent) throw new Error(themeName + ' main card transparency or blur differs: ' + inconsistent.className);
+      const curtain = getComputedStyle(document.querySelector('.curtain'));
+      if (curtain.backdropFilter !== 'blur(24px) saturate(1.5)' || !curtain.backgroundImage.includes(resolveTokenColor('--curtain'))) throw new Error(themeName + ' curtain lost its tint or blur');
     };
     const near = (actual, expected) => Math.abs(actual - expected) < .1;
     if (!near(topbar.height, 77)) throw new Error('topbar is not 77px tall');
@@ -1198,7 +1199,7 @@ test('home_auth_and_terminal_install_states', async t => {
     if (!near(homeLayout.x, 30) || !near(homeLayout.y, 101) || !near(homeLayout.width, 1220) || !near(homeLayout.height, 669)) throw new Error('Home stage geometry drifted');
     if (!near(homeLeft.width, 430) || !near(homeRight.width, 766) || !near(homeRight.x - homeLeft.right, 24)) throw new Error('Home columns are not 430px + 24px + 766px');
     if (!near(session.height, 418) || !near(primary.height, 68)) throw new Error('Home account/play geometry drifted');
-    if (newsPanel.height < 190 || newsPanel.height > 260 || newsPanelStyle.flexGrow !== '0' || newsListStyle.maxHeight !== '416px') throw new Error('Recent News is not compact with a bounded scrolling feed: ' + newsPanel.height);
+    if (newsPanel.height < 160 || newsPanel.height > 260 || newsPanelStyle.flexGrow !== '0' || newsListStyle.maxHeight !== '416px') throw new Error('Recent News is not compact with a bounded scrolling feed: ' + newsPanel.height);
     state.sessionCardHeight = session.height;
     if (getComputedStyle(document.body).minWidth !== '0px' || getComputedStyle(document.body).minHeight !== '0px') throw new Error('body still prevents smaller work-area sizing');
     await document.fonts.ready;
@@ -1240,7 +1241,7 @@ test('home_auth_and_terminal_install_states', async t => {
     if (!nightCopyLogsStyle.backgroundImage.includes('rgb(232, 109, 103)') || !nightCopyLogsStyle.backgroundImage.includes('rgb(217, 81, 80)') || nightCopyLogsStyle.color !== 'rgb(25, 10, 13)') throw new Error('Copy Logs bypassed the night filled-action tokens');
     if (!heroStyle.backgroundImage.includes('background-night.png')) throw new Error('night mode did not load the supplied night background');
     if (heroStyle.filter !== 'none' || heroStyle.transform !== 'none') throw new Error('theme background source pixels have a direct CSS filter or transform');
-    if (getComputedStyle(hero, '::after').backgroundColor !== 'rgba(25, 10, 13, 0.64)') throw new Error('night mode did not apply its scene filter');
+    if (!getComputedStyle(hero, '::after').backgroundImage.includes('rgba(25, 10, 13, 0.66)')) throw new Error('night mode did not apply its scene filter');
     if (!brandLogo.src.endsWith('/assets/brand-logo-night.png') || getComputedStyle(brandLogo).filter.includes('hue-rotate')) throw new Error('night mode did not load its accepted brand logo directly');
     const legacyPalette = {
       bodyAttribute: document.body.getAttribute('data-palette'),
@@ -1273,7 +1274,7 @@ test('home_auth_and_terminal_install_states', async t => {
     if (lightDisabledChoice.backgroundColor !== resolveTokenColor('--disabled-bg') || lightDisabledChoice.borderColor !== resolveTokenColor('--disabled-border') || lightDisabledChoice.color !== resolveTokenColor('--disabled-text')) throw new Error('day disabled controls bypassed semantic tokens');
     if (getComputedStyle(document.querySelector('.glass-panel')).borderColor !== 'rgba(57, 200, 240, 0.42)') throw new Error('day panels retained the night crimson border');
     if (!getComputedStyle(hero, '::before').backgroundImage.includes('background-day.png')) throw new Error('day mode did not load the supplied day background');
-    if (getComputedStyle(hero, '::after').backgroundColor !== 'rgba(8, 127, 175, 0.32)') throw new Error('day mode did not apply the blue scene filter');
+    if (!getComputedStyle(hero, '::after').backgroundImage.includes('rgba(5, 59, 89, 0.5)')) throw new Error('day mode did not apply the blue scene filter');
     if (!brandLogo.src.endsWith('/assets/brand-logo-day.png') || getComputedStyle(brandLogo).filter.includes('hue-rotate')) throw new Error('day mode did not load its accepted brand logo directly');
     theme.click();
     if (!brandLogo.src.endsWith('/assets/brand-logo-night.png')) throw new Error('night theme return did not restore its accepted brand logo');
@@ -1876,7 +1877,7 @@ test('settings_keyboard_and_accessibility_tree', async t => {
   await press('Tab');
   await press(' ');
   await assertUi(`if (window.__launcherBrowserState.launcherBehavior.close_on_game_start !== false) throw new Error('Space did not save the focused choice');`);
-  const offAx = await assertAx(closeOff, 'button', 'Off \u2713');
+  const offAx = await assertAx(closeOff, 'button', 'Off');
   if (offAx.properties.find(property => property.name === 'pressed')?.value.value !== 'true') throw new Error('Accessibility tree did not expose the pressed choice');
   await assertAx('[aria-labelledby="close-launcher-label"]', 'group', 'Close Launcher on Game Start');
   await assertAx('[data-settings-pane="general"] [data-gamepad-settings-row]', 'group');
@@ -2056,14 +2057,6 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     if (existingMiscContent.flatMap(card => [...card.querySelectorAll('.settings-action')]).map(button => button.textContent).join(',') !== 'Path,Repair Install,XIV Config,Backup,Restore,Backup,Restore,Open Backup Folder,Open Install Folder,Open Screenshots Folder') throw new Error('Misc action labels or order drifted');
     const accentActionLabels = [...document.querySelectorAll('.accent-action')].map(button => button.textContent.trim()).join(',');
     if (accentActionLabels !== 'PATH,Pause,Cancel,Open Plugins Folder,Open Addons Folder,Path,Repair Install,XIV Config,Backup,Backup,Open Backup Folder,Open Screenshots Folder,XIV Config,Apply Steam Deck Defaults,Confirm') throw new Error('accent action mapping drifted: ' + accentActionLabels);
-    const prominentActions = [...document.querySelectorAll('.primary-action,.login-action,.accent-action,.help-action.primary,.choice-option[aria-pressed="true"]')].filter(button => !button.disabled);
-    const actionEdges = { dark: 'rgb(240, 154, 145)', light: 'rgb(188, 238, 255)' };
-    for (const theme of ['dark','light']) {
-      document.body.dataset.theme = theme;
-      const actionEdge = actionEdges[theme];
-      const edgeMismatch = prominentActions.find(button => getComputedStyle(button).borderTopWidth !== '1px' || getComputedStyle(button).borderTopColor !== actionEdge);
-      if (edgeMismatch || actionEdge === getComputedStyle(document.body).color) throw new Error(theme + ' prominent action lost its theme-matched one-pixel edge: ' + (edgeMismatch?.textContent.trim() || 'edge matched text') + ' / ' + (edgeMismatch ? getComputedStyle(edgeMismatch).borderTopColor : actionEdge) + ' expected ' + actionEdge);
-    }
     document.body.dataset.theme = 'dark';
     const darkThemeStyle = getComputedStyle(document.body);
     if (darkThemeStyle.getPropertyValue('--extension-selection-outer').trim() !== '#f09a91' || darkThemeStyle.getPropertyValue('--extension-hover-ring').trim() !== '#ffc0b8' || !darkThemeStyle.getPropertyValue('--focus').includes('#f09a91')) throw new Error('night focus family drifted from its coral palette');
@@ -2633,11 +2626,11 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
       shadow: lightScreenshotRowStyle.boxShadow,
       command: getComputedStyle(screenshotDetail.querySelector('.extension-command')).backgroundColor,
     };
-    if (lightExtensionStyles.text !== 'rgb(24, 54, 69)' || !lightExtensionStyles.selectedBackground.includes('rgba(57, 200, 240, 0.82)') || !lightExtensionStyles.enabledBackground.includes('rgba(57, 200, 240, 0.18)') || lightExtensionStyles.selectedBackground === lightExtensionStyles.enabledBackground || !lightExtensionStyles.shadow.includes('rgb(120, 221, 248)') || lightExtensionStyles.command !== 'rgba(57, 200, 240, 0.12)') throw new Error('Extensions day rows, selected fill, selection ring, or command pill bypassed semantic tokens: ' + JSON.stringify(lightExtensionStyles));
+    if (lightExtensionStyles.text !== 'rgb(24, 54, 69)' || !lightExtensionStyles.selectedBackground.includes('rgba(57, 200, 240, 0.82)') || !lightExtensionStyles.enabledBackground.includes('rgba(163, 226, 244, 0.9)') || lightExtensionStyles.selectedBackground === lightExtensionStyles.enabledBackground || !lightExtensionStyles.shadow.includes('rgb(120, 221, 248)') || lightExtensionStyles.command !== 'rgba(57, 200, 240, 0.12)') throw new Error('Extensions day rows, selected fill, selection ring, or command pill bypassed semantic tokens: ' + JSON.stringify(lightExtensionStyles));
     lightScreenshotRow.style.transition = 'none';
     document.body.setAttribute('data-extension-search-focused', '');
     const searchFocusedRowBackground = getComputedStyle(lightScreenshotRow).backgroundImage;
-    if (!searchFocusedRowBackground.includes('rgba(57, 200, 240, 0.18)') || searchFocusedRowBackground.includes('rgba(57, 200, 240, 0.82)')) throw new Error('Extensions Search retained the day selected-row fill: ' + searchFocusedRowBackground);
+    if (!searchFocusedRowBackground.includes('rgba(163, 226, 244, 0.9)') || searchFocusedRowBackground.includes('rgba(57, 200, 240, 0.82)')) throw new Error('Extensions Search retained the day selected-row fill: ' + searchFocusedRowBackground);
     document.body.removeAttribute('data-extension-search-focused');
     const restoredSelectedRowBackground = getComputedStyle(lightScreenshotRow).backgroundImage;
     if (!restoredSelectedRowBackground.includes('rgba(57, 200, 240, 0.82)')) throw new Error('Extensions row focus did not restore the day selected-row fill: ' + restoredSelectedRowBackground);
@@ -2751,7 +2744,7 @@ test('flat_settings_and_extensions_match_backend_contract', async t => {
     const configRects = [...screen.querySelectorAll('.gamepad-config-action')].map(button => button.getBoundingClientRect());
     const separators = [...screen.querySelectorAll('.gamepad-setting')].filter(row => getComputedStyle(row).borderTopWidth !== '0px');
     if (screen.textContent.includes('Enable Gamepad') || !screen.textContent.includes('Steam Deck not detected.') || screen.textContent.includes('support is unavailable') || screen.querySelectorAll('.gamepad-card--stub .gamepad-setting:not([data-pad-setup-row]) button:not(:disabled), .gamepad-card--stub .gamepad-config-row button:not(:disabled), .gamepad-card--stub [data-pad-setup-choice]:not(:disabled)').length || screen.querySelectorAll('[data-pad-setup-choice]').length !== 2 || screen.querySelector('[data-pad-setup-choice="false"]').getAttribute('aria-pressed') !== 'true') throw new Error('Gamepad or Steam Deck support state is misleading');
-    if (cardHeadingStyle.fontSize !== '22px' || cardHeadingStyle.lineHeight !== '33px' || settingStyle.minHeight !== '50px' || choiceRowStyle.gap !== '8px' || stubCardStyle.opacity !== '1' || stubSettingStyle.opacity !== '0.5' || separators.length) throw new Error('Gamepad card geometry drifted from Avalon: ' + JSON.stringify({ heading:cardHeadingStyle.fontSize, headingLine:cardHeadingStyle.lineHeight, settingHeight:settingStyle.minHeight, choiceGap:choiceRowStyle.gap, stubCardOpacity:stubCardStyle.opacity, stubSettingOpacity:stubSettingStyle.opacity, separators:separators.length }));
+    if (cardHeadingStyle.fontSize !== '22px' || cardHeadingStyle.lineHeight !== '33px' || settingStyle.minHeight !== '50px' || choiceRowStyle.gap !== '4px' || stubCardStyle.opacity !== '1' || stubSettingStyle.opacity !== '0.5' || separators.length) throw new Error('Gamepad card geometry drifted from Avalon: ' + JSON.stringify({ heading:cardHeadingStyle.fontSize, headingLine:cardHeadingStyle.lineHeight, settingHeight:settingStyle.minHeight, choiceGap:choiceRowStyle.gap, stubCardOpacity:stubCardStyle.opacity, stubSettingOpacity:stubSettingStyle.opacity, separators:separators.length }));
     const configCenters = configRects.map((rect, index) => Math.abs(rect.left + rect.width / 2 - (gamepadCardRects[index].left + gamepadCardRects[index].width / 2)));
     if (Math.abs(functionalSettingRect.top - stubSettingRects[0].top) >= .1 || Math.abs(stubSettingRects[1].top - stubSettingRects[0].top - 92) >= .1 || Math.abs(stubSettingRects[0].top - stubStatusRect.bottom - 22) >= .1 || Math.abs(configRects[0].top - functionalSettingRect.bottom - 42) >= .1 || Math.abs(configRects[1].top - stubSettingRects[1].bottom - 42) >= .1 || configCenters.some(offset => offset >= .1)) throw new Error('Gamepad rows or actions are not aligned to the Avalon rhythm');
     const configButton = document.querySelector('#gamepad-config-tool-button');

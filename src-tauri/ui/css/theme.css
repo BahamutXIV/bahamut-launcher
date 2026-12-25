@@ -11,9 +11,11 @@
       --on-accent: #190a0d;
       --action-fill-start: #e86d67;
       --action-fill-end: #d95150;
-      --action-border: #f09a91;
       --bg: #190a0d;
-      --topbar: rgba(25, 10, 13, .96);
+      --topbar: linear-gradient(rgba(25, 10, 13, .94), rgba(25, 10, 13, .7));
+      --play-start: #cf3038;
+      --play-end: #8c1722;
+      --play-text: #fff0e4;
       --panel-opacity: .8;
       --panel: rgba(53, 16, 21, var(--panel-opacity));
       --panel-compact: rgba(62, 18, 26, .86);
@@ -46,14 +48,13 @@
       --disabled-text: #a7817f;
       --disabled-opacity: .5;
       --card-radius: 18px;
+      --curtain: rgba(48, 9, 18, .65);
+      --curtain-lit: rgba(96, 16, 30, .49);
+      --glide: cubic-bezier(.22, 1, .36, 1);
       --card-radius-inner: 12px;
-      --card-shadow: inset 0 1px rgba(225,75,69,.08);
-      --chrome-subtle-bg: rgba(225,75,69,.07);
-      --chrome-cluster-bg: rgba(225,75,69,.1);
-      --chrome-selected-bg: rgba(var(--accent-rgb),.16);
-      --chrome-selected-border: rgba(var(--accent-rgb),.4);
+      --card-shadow: inset 0 0 60px rgba(16,7,9,.5);
+      --title-ink: linear-gradient(#fff3dc, #f6d89a 45%, #e86d67);
       --control-subtle-bg: rgba(225,75,69,.06);
-      --control-secondary-bg: rgba(225,75,69,.035);
       --accent-soft-bg: rgba(var(--accent-rgb),.12);
       --accent-emphasis-bg: rgba(var(--accent-rgb),.18);
       --range-track-rest: rgba(225,75,69,.22);
@@ -61,20 +62,27 @@
       --help-log-text: #dce6e1;
       --focus: 0 0 0 1px #100709, 0 0 0 3px #f09a91;
       --hero-image: url("../assets/background-night.png");
-      --hero-filter: rgba(25, 10, 13, .64);
+      --hero-filter: linear-gradient(90deg, rgba(25, 10, 13, .66), rgba(25, 10, 13, .24) 55%), linear-gradient(0deg, rgba(14, 4, 10, .92), rgba(14, 4, 10, .7) 18%, rgba(25, 10, 13, .06) 48%);
+      --emblem: url("../assets/brand-logo-night.png");
     }
     body[data-theme="light"] {
       color-scheme: light;
       --accent: #39c8f0;
+      --curtain: rgba(4, 58, 88, .67);
+      --curtain-lit: rgba(10, 112, 154, .47);
       --accent-rgb: 57, 200, 240;
       --accent-strong: #78ddf8;
       --accent-text: #bceeff;
       --on-accent: #053042;
       --action-fill-start: var(--accent-strong);
       --action-fill-end: var(--accent);
-      --action-border: #bceeff;
       --bg: #087faf;
-      --topbar: rgba(5, 59, 89, .98);
+      --topbar: linear-gradient(rgba(5, 59, 89, .96), rgba(5, 59, 89, .72));
+      --play-start: #1a8fc0;
+      --play-end: #075a84;
+      --play-text: #f4fcff;
+      --card-shadow: inset 0 0 60px rgba(3,43,64,.5);
+      --title-ink: linear-gradient(#ffffff, #bceeff 45%, #39c8f0);
       --panel: rgba(5, 78, 110, var(--panel-opacity));
       --panel-compact: rgba(6, 90, 122, .95);
       --panel-sunk: rgba(3, 43, 64, .9);
@@ -92,7 +100,7 @@
       --control-placeholder: #607784;
       --extension-row-bg: rgba(231, 247, 251, .9);
       --extension-row-text: #183645;
-      --extension-row-enabled-start: rgba(57, 200, 240, .18);
+      --extension-row-enabled-start: rgba(163, 226, 244, .9);
       --extension-row-enabled-end: rgba(211, 235, 241, .88);
       --extension-row-selected-start: rgba(57, 200, 240, .82);
       --extension-row-selected-end: rgba(143, 218, 232, .9);
@@ -104,12 +112,11 @@
       --disabled-bg: rgba(75, 104, 119, .34);
       --disabled-border: rgba(216, 246, 255, .18);
       --disabled-text: #a9d2e0;
-      --chrome-selected-bg: rgba(var(--accent-rgb),.16);
-      --chrome-selected-border: rgba(var(--accent-rgb),.4);
       --accent-soft-bg: rgba(var(--accent-rgb),.12);
       --accent-emphasis-bg: rgba(var(--accent-rgb),.18);
       --help-log-bg: rgba(5,9,10,.96);
       --focus: 0 0 0 1px #053b59, 0 0 0 3px var(--accent-strong);
       --hero-image: url("../assets/background-day.png");
-      --hero-filter: rgba(8, 127, 175, .32);
+      --hero-filter: linear-gradient(90deg, rgba(5, 59, 89, .5), rgba(8, 127, 175, .06) 55%), linear-gradient(0deg, rgba(3, 36, 56, .92), rgba(3, 36, 56, .7) 18%, rgba(8, 127, 175, .04) 48%);
+      --emblem: url("../assets/brand-logo-day.png");
     }

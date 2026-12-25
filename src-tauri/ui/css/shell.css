@@ -11,6 +11,22 @@
     input, textarea, [contenteditable="true"], .help-log-window { -webkit-user-select:text; user-select:text; }
     button, input, select { font:inherit; }
     button { color:inherit; }
+    :is(button, select):hover { transition:color 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+    .screen select.input {
+      padding-right:36px;
+      appearance:none;
+      background-image:linear-gradient(45deg,transparent 50%,var(--accent-strong) 50%),linear-gradient(-45deg,transparent 50%,var(--accent-strong) 50%);
+      background-position:right 19px center,right 14px center;
+      background-size:5px 5px;
+      background-repeat:no-repeat;
+      cursor:pointer;
+    }
+    @keyframes appear { from { opacity:0; } }
+    /* Leave the GPU to the game while the launcher is in the background. */
+    [data-idle] *, [data-idle] ::before, [data-idle] ::after { animation-play-state:paused !important; }
+    @media (prefers-reduced-motion:reduce) {
+      *, ::before, ::after { animation:none !important; transition:none !important; }
+    }
     button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
       outline:none;
       box-shadow:var(--focus);
@@ -30,7 +46,7 @@
       box-shadow:var(--focus);
     }
     body[data-input-mode="gamepad"] .glass-panel[data-gamepad-region]:focus-within {
-      box-shadow:var(--focus), var(--card-shadow);
+      box-shadow:var(--focus);
     }
     .launcher-shell {
       position:relative;
@@ -59,8 +75,12 @@
       background:var(--hero-filter);
       pointer-events:none;
     }
+    .background { position:absolute; inset:0; z-index:-2; width:100%; height:100%; opacity:0; transition:opacity 900ms ease; }
+    .background[data-ready] { opacity:1; }
+    .background:not([data-ready]) { transition:none; }
     .topbar {
       position:relative;
+      z-index:2;
       height:77px;
       flex:0 0 77px;
       display:flex;
@@ -69,8 +89,8 @@
       gap:18px;
       padding:0 18px;
       background:var(--topbar);
-      border-bottom:1px solid var(--border);
       box-shadow:0 12px 34px rgba(0,0,0,.28);
+      backdrop-filter:blur(10px);
       user-select:none;
     }
     .brand {
@@ -84,7 +104,8 @@
     .brand img { width:72px; height:72px; object-fit:contain; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
     .brand-copy { display:flex; align-items:center; min-width:0; line-height:1; }
     .brand-title { display:inline-flex; align-items:baseline; gap:0; font:700 40px/1 var(--font-display); letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
-    .brand-title-main { color:var(--text); }
+    .brand-title-main, .session-card h1, .news-header h2, .account-ready-name { background:var(--title-ink); background-clip:text; color:transparent; }
+    .brand-title-main { filter:drop-shadow(0 2px 10px rgba(var(--accent-rgb),.55)); }
     .route-tabs {
       position:absolute;
       left:50%;
@@ -92,15 +113,12 @@
       transform:translateX(-50%);
       display:flex;
       gap:2px;
-      height:52px;
-      padding:4px;
-      border:1px solid var(--border);
-      border-radius:12px;
-      background:var(--panel-sunk);
+      height:65px;
     }
     .route-tab {
+      position:relative;
       min-width:0;
-      height:44px;
+      height:52px;
       display:flex;
       align-items:center;
       justify-content:center;
@@ -119,45 +137,86 @@
     .route-tab[data-route="home"] { width:101px; }
     .route-tab[data-route="extensions"] { width:153px; }
     .route-tab[data-route="settings"] { width:132px; }
-    .route-tab:hover { color:var(--text); background:var(--chrome-subtle-bg); }
-    .route-tab[aria-selected="true"] {
-      color:var(--accent-text);
-      background:var(--chrome-selected-bg);
-      box-shadow:inset 0 0 0 1px var(--chrome-selected-border);
+    .route-tab::after {
+      content:"";
+      position:absolute;
+      inset:auto 0 -13px;
+      height:26px;
+      background:linear-gradient(90deg,transparent,var(--accent-text),transparent) bottom/100% 2px no-repeat,radial-gradient(50% 100% at bottom,rgba(var(--accent-rgb),.6),transparent);
+      opacity:0;
+      transform:scaleX(.4);
+      transition:opacity 200ms ease,transform 260ms ease;
+      pointer-events:none;
     }
+    .route-tab:hover { color:var(--text); }
+    .route-tab:hover::after { opacity:.45; transform:scaleX(.7); }
+    .route-tab[aria-selected="true"] { color:var(--accent-text); }
+    .route-tab[aria-selected="true"]::after { opacity:1; transform:none; }
     .icon { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
-    .topbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:14px; flex:1 1 0; }
-    .utility-cluster, .window-cluster { display:inline-flex; align-items:center; gap:8px; padding:4px 6px; border-radius:999px; background:var(--chrome-cluster-bg); box-shadow:inset 0 1px rgba(255,255,255,.18); }
+    .topbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:1 1 0; }
+    .utility-cluster, .window-cluster { display:inline-flex; align-items:center; gap:4px; }
+    .window-cluster { padding-left:10px; }
     .icon-button {
       width:36px;
       height:36px;
       display:grid;
       place-items:center;
       padding:0;
-      border:1px solid var(--border);
-      border-radius:999px;
-      background:var(--chrome-subtle-bg);
+      border:1px solid transparent;
+      border-radius:10px;
+      background:transparent;
       cursor:pointer;
-      transition:transform 120ms ease, background 120ms ease, border-color 120ms ease;
     }
-    .icon-button:hover { transform:translateY(-1px); color:var(--accent-text); border-color:var(--border-accent); background:var(--accent-soft-bg); }
+    .icon-button .icon { width:18px; height:18px; }
+    .icon-button:hover, .icon-button[aria-pressed="true"] { color:var(--accent-text); background:rgba(var(--accent-rgb),.34); }
+    .topbar .icon-button { position:relative; }
+    .topbar .icon-button::after {
+      content:attr(aria-label);
+      position:absolute;
+      top:calc(100% + 8px);
+      right:0;
+      padding:6px 11px;
+      border-radius:8px;
+      background:var(--bg);
+      color:var(--text);
+      font:600 12px/1.4 var(--font-body);
+      white-space:nowrap;
+      opacity:0;
+      transition:opacity 140ms ease;
+      pointer-events:none;
+    }
+    .topbar .icon-button:is(:hover,:focus-visible)::after { opacity:1; transition-delay:350ms; }
     .icon-button.close:hover { color:#fff; border-color:#b53e49; background:#a92d38; }
-    .theme-icon { width:32px; height:32px; display:block; pointer-events:none; }
+    .theme-icon { width:26px; height:26px; display:block; pointer-events:none; }
     .theme-icon-night { display:none; }
     body[data-theme="light"] .theme-icon-day { display:none; }
     body[data-theme="light"] .theme-icon-night { display:block; }
-    .stage { flex:1; min-height:0; padding:24px 30px 30px; }
-    .screen { display:none; width:100%; height:100%; }
-    .screen[data-active] { display:block; }
-    .glass-panel {
-      border:1px solid var(--border-accent);
-      border-radius:var(--card-radius);
-      background:var(--panel);
-      box-shadow:var(--card-shadow);
-      backdrop-filter:blur(4px);
+    /* The slanted glass panel behind every page. It covers the left of Home and most of the others. */
+    .curtain {
+      position:absolute;
+      inset:77px auto 0 0;
+      width:1600px;
+      transform:translateX(calc(1275px - 100%)) skewX(-8deg);
+      transform-origin:100% 0;
+      background:linear-gradient(90deg,var(--curtain),var(--curtain-lit));
+      backdrop-filter:blur(24px) saturate(1.5);
+      transition:transform 650ms var(--glide);
+      pointer-events:none;
     }
+    .launcher-shell:has(#screen-home[data-active]) .curtain { transform:translateX(calc(585px - 100%)) skewX(-8deg); }
+    .curtain::before, .curtain::after { content:""; position:absolute; right:0; width:3px; }
+    .curtain::before { inset-block:0; background:linear-gradient(var(--play-text),var(--accent-text) 15%,var(--action-fill-start) 55%,var(--accent)); box-shadow:0 0 6px var(--accent-strong),0 0 24px var(--accent),0 0 80px 8px rgba(var(--accent-rgb),.65); }
+    .curtain::after { top:-220px; height:220px; background:linear-gradient(transparent,#fff,transparent); box-shadow:0 0 14px var(--accent-text); border-radius:50%; animation:glint 6s ease-in-out infinite; }
+    @keyframes glint { 40%, 100% { transform:translateY(1000px); } }
+    .stage { position:relative; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); flex:1; min-height:0; padding:24px 30px 30px; }
+    .screen { --away:-140px; display:none; grid-area:1 / 1; width:100%; height:100%; padding-right:100px; opacity:0; transform:translateX(var(--away)); pointer-events:none; transition:opacity 160ms ease,transform 650ms var(--glide),display 160ms allow-discrete; }
+    #screen-home { --away:140px; padding-right:0; }
+    .screen[data-active] { display:block; opacity:1; transform:none; pointer-events:auto; transition-duration:380ms,650ms,0s; transition-delay:100ms,0s,0s; }
+    @starting-style { .screen[data-active] { opacity:0; transform:translateX(var(--away)); } }
+    .glass-panel { border:0 solid var(--border-accent); border-radius:var(--card-radius); }
+    dialog.glass-panel { background:var(--panel); box-shadow:var(--card-shadow); backdrop-filter:blur(24px); }
     .glass-panel:focus-visible,
-    body:is([data-input-mode="gamepad"],[data-input-mode="keyboard"]) .glass-panel:focus { box-shadow:var(--focus), var(--card-shadow); }
+    body:is([data-input-mode="gamepad"],[data-input-mode="keyboard"]) .glass-panel:focus { box-shadow:var(--focus); }
     .home-layout {
       display:grid;
       grid-template-columns:430px minmax(0,1fr);
