@@ -3,6 +3,8 @@
 #include "input_policy.h"
 #include "native_plugin_host.h"
 #include "render_boundary.h"
+#include "skeleton.h"
+#include "sprint.h"
 #include "xhbar_runtime.h"
 
 #include <MinHook.h>
@@ -54,6 +56,7 @@ constexpr std::size_t    kXInputSlotOffset          = 0x28;
 constexpr std::size_t    kPadEnabledOffset          = 0x1ce;
 constexpr std::size_t    kPadMapOffset              = 0xac;
 constexpr std::size_t    kSelectedPadRecordOffset   = 0x1c8;
+constexpr std::size_t    kPadButtonsOffset          = 0x30;
 constexpr std::size_t    kPadRefreshCounterOffset   = 0x1cc;
 constexpr std::size_t    kDirectInputControllerSlot = kXInputControllerCount;
 // Wine 11.18's XInput interface, also used by its controller update thread.
@@ -344,6 +347,7 @@ void __fastcall HookedPadUpdate(void* device, void*)
                              static_cast<unsigned char*>(device) + kPadStateOffset),
                          previousHeld);
     unsigned char* record = device == nullptr ? nullptr : SelectedPadRecord(device);
+    UpdateSprintPad(record != nullptr ? reinterpret_cast<const float*>(record + kPadButtonsOffset) : nullptr, record != nullptr && record[1] == 1);
     if (record == nullptr)
     {
         gDirectInputMailbox.Publish({}, false);
@@ -832,7 +836,6 @@ using BodyPositionFunction = float*(__thiscall*)(void*, float*);
 using GroundStepFunction   = void(__thiscall*)(void*, float*);
 using MoveWornFunction     = void(__thiscall*)(void*, const float*);
 using PoseStepFunction     = void(__thiscall*)(void*, unsigned, unsigned, float);
-using LegSolverFunction    = void*(__cdecl*)(void*, const void*, void*);
 
 InputPacingFunction  gOriginalInputPacing  = nullptr;
 ButtonRepeatFunction gOriginalButtonRepeat = nullptr;
@@ -848,7 +851,6 @@ MoveWornFunction     gMoveWorn             = nullptr;
 float                gBodyHeight           = 0.0F;
 float                gDrawnHeight          = 0.0F;
 PoseStepFunction     gOriginalPoseStep     = nullptr;
-LegSolverFunction    gSolveLeg             = nullptr;
 void*                gPlayerWorn           = nullptr;
 HANDLE               gInputFrameEvent      = nullptr;
 HANDLE               gInputPassEvent       = nullptr;
@@ -1001,12 +1003,6 @@ void __fastcall HookedMapTick(void* map, void*)
     *reinterpret_cast<std::uint32_t*>(bytes + kMapTickIntervalOffset) = scrolls ? 0 : kMapTickIntervalMs;
 }
 
-template <typename Function>
-Function VirtualFunction(void* object, std::size_t offset)
-{
-    return reinterpret_cast<Function>((*static_cast<void***>(object))[offset / sizeof(void*)]);
-}
-
 float* __fastcall HookedBodyPosition(void* body, void*, float* position)
 {
     float* const result = gOriginalBodyPosition(body, position);
@@ -1052,11 +1048,6 @@ float* __fastcall HookedBodyPosition(void* body, void*, float* position)
     return result;
 }
 
-struct alignas(16) Bone
-{
-    float m[4][4];
-};
-
 struct Leg
 {
     float x;
@@ -1067,72 +1058,6 @@ struct Leg
 };
 
 Leg gLegs[2]{};
-
-float Dot(const float* a, const float* b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-std::array<float, 3> Cross(const float* a, const float* b)
-{
-    return { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
-}
-
-int FindBone(void* pose, const char* name)
-{
-    return VirtualFunction<int(__thiscall*)(void*, const char*)>(pose, 0x0C)(pose, name);
-}
-
-int ParentBone(void* pose, int index)
-{
-    return VirtualFunction<int(__thiscall*)(void*, int)>(pose, 0x18)(pose, index);
-}
-
-Bone WorldBone(void* pose, int index)
-{
-    Bone bone;
-    VirtualFunction<void*(__thiscall*)(void*, Bone*, int)>(pose, 0x1C)(pose, &bone, index);
-    return bone;
-}
-
-Bone LocalBone(void* pose, int index)
-{
-    Bone bone;
-    VirtualFunction<void*(__thiscall*)(void*, Bone*, int)>(pose, 0x28)(pose, &bone, index);
-    return bone;
-}
-
-void SetLocalBone(void* pose, int index, const Bone& bone)
-{
-    alignas(16) const float position[4]{ bone.m[3][0], bone.m[3][1], bone.m[3][2], 1.0F };
-    VirtualFunction<void(__thiscall*)(void*, int, const Bone*, const float*)>(pose, 0x2C)(pose, index, &bone, position);
-}
-
-// Gives a bone the direction of `world`, turned by the angle between two unit vectors.
-void TurnBone(void* pose, int index, const Bone& world, const float* from, const float* to)
-{
-    const auto  turn   = Cross(from, to);
-    const float same   = Dot(from, to);
-    const Bone  parent = WorldBone(pose, ParentBone(pose, index));
-    Bone        local  = LocalBone(pose, index);
-    for (int i = 0; i < 3; ++i)
-    {
-        const float* const row   = world.m[i];
-        const auto         side  = Cross(turn.data(), row);
-        const float        along = Dot(turn.data(), row) / (1.0F + same);
-        float              turned[3];
-        for (int j = 0; j < 3; ++j)
-        {
-            turned[j] = row[j] * same + side[j] + turn[j] * along;
-        }
-        for (int j = 0; j < 3; ++j)
-        {
-            // Bones carry the character's size.
-            local.m[i][j] = Dot(turned, parent.m[j]) / Dot(parent.m[j], parent.m[j]);
-        }
-    }
-    SetLocalBone(pose, index, local);
-}
 
 bool PlaceLegs(void* pose, float elapsed)
 {
@@ -1167,32 +1092,12 @@ bool PlaceLegs(void* pose, float elapsed)
         return false;
     }
     // Lower the body until the lowest foot reaches the ground. The other knee bends.
-    Bone       local = LocalBone(pose, body);
-    const Bone root  = WorldBone(pose, ParentBone(pose, body));
-    for (int i = 0; i < 3; ++i)
-    {
-        local.m[3][i] += drop * root.m[i][1] / Dot(root.m[i], root.m[i]);
-    }
-    SetLocalBone(pose, body, local);
+    RaiseBody(pose, body, drop);
     for (int side = 0; side < 2; ++side)
     {
         const float* const current = gLegs[side].current;
         const float* const foot    = feet[side].m[3];
-
-        // The target, the knee's axis, and its lowest and highest angles.
-        struct alignas(16)
-        {
-            int   bones[4];
-            float target[4];
-            float axis[4];
-            float low;
-            float high;
-            float strength;
-            float unused;
-        } const request{ { bones[side][0], bones[side][1], bones[side][2] }, { foot[0], foot[1] + current[1], foot[2], 1.0F }, { 0.0F, 0.0F, 1.0F }, 0.0F, 180.0F, 1.0F };
-
-        alignas(16) std::uint8_t result[0x40];
-        gSolveLeg(result, &request, pose);
+        PlaceFoot(pose, bones[side], foot[0], foot[1] + current[1], foot[2]);
         const float up[3]{ 0.0F, 1.0F, 0.0F };
         const float slope[3]{ current[0], std::sqrt(1.0F - current[0] * current[0] - current[2] * current[2]), current[2] };
         TurnBone(pose, bones[side][2], feet[side], up, slope);
@@ -1252,6 +1157,10 @@ void __fastcall HookedPoseStep(void* worn, void*, unsigned first, unsigned count
 {
     void* const pose   = *reinterpret_cast<void**>(static_cast<std::uint8_t*>(worn) + kWornPoseOffset);
     const bool  placed = worn == gPlayerWorn && pose != nullptr && PlaceLegs(pose, elapsed);
+    if (worn == gPlayerWorn && pose != nullptr)
+    {
+        PoseSprint(pose, elapsed);
+    }
     gOriginalPoseStep(worn, first, count, elapsed);
     if (placed)
     {
@@ -1266,6 +1175,7 @@ void ReadGroundUnderFeet(void* actor)
     {
         return;
     }
+    UpdateSprint(actor);
     using Getter            = void*(__thiscall*)(void*);
     void* const model       = VirtualFunction<Getter>(actor, 0x12C)(actor);
     gPlayerWorn             = model != nullptr ? VirtualFunction<Getter>(model, 0x40)(model) : nullptr;

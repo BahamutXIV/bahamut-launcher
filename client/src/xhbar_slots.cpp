@@ -795,6 +795,13 @@ bool MapOpen(Memory& memory, std::uint32_t mainModule, std::uint32_t declaration
 
 } // namespace
 
+std::uint32_t FindNamedElement(std::uint32_t mainModule, std::string_view name, ReadMemory copy, void* context) noexcept
+{
+    Memory             memory(copy, context);
+    const WindowSearch element = FindWindow(memory, mainModule, name);
+    return element.complete && element.matches == 1 ? element.window : 0;
+}
+
 DesktopState ReadDesktop(std::uint32_t mainModule, ReadMemory copy, void* context) noexcept
 {
     DesktopState state;

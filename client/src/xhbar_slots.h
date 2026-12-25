@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace bahamut_client::xhbar
 {
@@ -50,6 +51,9 @@ struct DesktopState
     std::int32_t mode   = 0;
     bool         map    = false; // MapNavigationWidget under Desktop roots; false if unread
 };
+
+// The only interface element with this name; 0 if absent or unreadable.
+std::uint32_t FindNamedElement(std::uint32_t mainModule, std::string_view name, ReadMemory copy, void* context) noexcept;
 
 DesktopState ReadDesktop(std::uint32_t mainModule, ReadMemory copy, void* context) noexcept;
 

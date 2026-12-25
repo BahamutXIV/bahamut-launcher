@@ -22,6 +22,7 @@
 #include "retail_identity.h"
 #include "runtime_api.h"
 #include "runtime_commands.h"
+#include "sprint.h"
 #include "startup_script.h"
 #include "target_distance.h"
 #include "targetlines.h"
@@ -361,6 +362,7 @@ public:
             if (addonSettings.filename().empty())
                 addonSettings = addonSettings.parent_path();
             bahamut_client::xhbar::ConfigureSettings(addonSettings.parent_path() / L"plugins" / L"xhbar" / L"settings.ini");
+            ConfigureSprint(addonSettings.parent_path() / L"plugins" / L"sprint" / L"settings.ini");
         }
         runtimeCommands_.Configure(&addonHost_,
                                    manifestsById,
@@ -390,6 +392,7 @@ public:
             return 12;
         }
         InstallFrameInput();
+        InstallSprint();
         InstallActionMovement(manifests, manifestsById);
         bahamut_client::StartTargetlinesRenderer(&targetDistance_, &targetlines_, addonHost_.TargetlinesEnabled() || runtimeCommands_.IsInstalled("targetlines"));
         if (!datOverlay_.Install(PathList(kDatPackageRootsEnvironment),
@@ -410,6 +413,7 @@ private:
     static void ObserveGameFrame(void* context, const void* container)
     {
         crash_log::ReassertFilterOnce();
+        StepSprint(container);
         bahamut_client::GearsetsRuntime::ObserveGameFrame(&static_cast<RuntimeHost*>(context)->gearsetsRuntime_, container);
     }
 

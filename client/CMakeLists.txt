@@ -262,6 +262,14 @@ add_library(bahamut SHARED
     src/world_projection.h
     src/render_boundary.cpp
     src/render_boundary.h
+    src/game_element.cpp
+    src/game_element.h
+    src/game_hook.h
+    src/game_layout.cpp
+    src/game_layout.h
+    src/game_string.h
+    src/menu_icons.cpp
+    src/menu_icons.h
     src/overlay.cpp
     src/overlay.h
     src/input.cpp
@@ -281,6 +289,11 @@ add_library(bahamut SHARED
     src/retail_identity.h
     src/runtime_commands.cpp
     src/runtime_commands.h
+    src/skeleton.h
+    src/sprint.cpp
+    src/sprint.h
+    src/sprint_key.cpp
+    src/sprint_key.h
     src/startup_script.cpp
     src/startup_script.h
 )
