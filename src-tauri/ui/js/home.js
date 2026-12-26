@@ -406,7 +406,7 @@ async function launchGame() {
     home.gameRunning = kind === 'game-running';
   } finally {
     home.gameLaunchPending = false;
-    primary.disabled = home.gameRunning;
+    primary.disabled = home.gameRunning || home.status.state === 'logged-out';
   }
 }
 
