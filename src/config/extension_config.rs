@@ -686,6 +686,8 @@ fn validate_package_id(id: &str, section: &str) -> Result<(), ExtensionConfigErr
 fn parse_ini(text: &str) -> Result<IniSections, ExtensionConfigError> {
     let mut sections = IniSections::new();
     let mut current: Option<String> = None;
+    // Windows editors can start a UTF-8 file with a byte order mark.
+    let text = text.trim_start_matches('\u{feff}');
     for (offset, raw) in text.lines().enumerate() {
         let line_number = offset + 1;
         let line = raw.trim();
