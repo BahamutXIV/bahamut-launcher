@@ -281,9 +281,14 @@ bool IsScreenshotCaptureConfigured()
     return InterlockedCompareExchange(&gConfigured, 0, 0) != 0;
 }
 
+bool IsScreenshotPending()
+{
+    return InterlockedCompareExchange(&gPending, 0, 0) != 0;
+}
+
 bool PendingScreenshotHidesOverlays()
 {
-    return InterlockedCompareExchange(&gPending, 0, 0) != 0 && InterlockedCompareExchange(&gHideOverlays, 0, 0) != 0;
+    return IsScreenshotPending() && InterlockedCompareExchange(&gHideOverlays, 0, 0) != 0;
 }
 
 bool CapturePendingScreenshot(IDirect3DDevice9* device)

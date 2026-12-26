@@ -16,5 +16,6 @@ void ConfigureScreenshotCapture(const std::filesystem::path& directory,
 bool IsScreenshotCaptureConfigured();
 bool RequestScreenshotCapture();
 void CancelScreenshotCapture();
+bool IsScreenshotPending();
 bool PendingScreenshotHidesOverlays();
 bool CapturePendingScreenshot(IDirect3DDevice9* device);
