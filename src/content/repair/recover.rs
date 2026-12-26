@@ -10,7 +10,7 @@ use super::journal::{
 };
 use super::paths::{
     ensure_live_parent, find_file, join_relative, open_regular_for_identity, path_exists_safely,
-    sync_parent,
+    remove_discarded, sync_parent,
 };
 use super::publish::validate_committed_publication;
 use super::scan::{hash_allowing_transaction_link, hash_regular_file, inspect_file};
@@ -40,6 +40,7 @@ pub(super) fn recover_transaction(
     package: &BasePackage,
     package_sha256: &str,
 ) -> Result<(), String> {
+    remove_discarded(transaction)?;
     let metadata = match fs::symlink_metadata(transaction) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
