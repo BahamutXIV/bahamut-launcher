@@ -264,11 +264,16 @@ add_library(bahamut SHARED
     src/render_boundary.h
     src/overlay.cpp
     src/overlay.h
+    src/game_hook.h
+    src/ground.cpp
+    src/ground.h
     src/input.cpp
     src/input.h
     src/input_policy.cpp
     src/input_policy.h
     src/bahamut.cpp
+    src/kinematic.cpp
+    src/kinematic.h
     src/native_plugin_host.cpp
     src/native_plugin_host.h
     src/object_distance.cpp
