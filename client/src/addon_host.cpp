@@ -85,7 +85,7 @@ std::string Trim(std::string value)
 std::optional<std::string> QuotedValue(const std::string& value)
 {
     const std::string trimmed = Trim(value);
-    if (trimmed.size() < 2 || trimmed.front() != '"' || trimmed.back() != '"')
+    if (trimmed.size() < 2 || (trimmed.front() != '"' && trimmed.front() != '\'') || trimmed.back() != trimmed.front())
     {
         return std::nullopt;
     }
@@ -216,6 +216,7 @@ std::optional<ParsedManifest> ParseManifest(const std::filesystem::path& path)
     ParsedManifest manifest;
     std::string    line;
     bool           inCommandsTable = false;
+    bool           inTable         = false;
     while (std::getline(file, line))
     {
         const std::size_t comment = FindComment(line);
@@ -227,11 +228,12 @@ std::optional<ParsedManifest> ParseManifest(const std::filesystem::path& path)
         if (!header.empty() && header.front() == '[')
         {
             inCommandsTable = header == "[[commands]]";
+            inTable         = true;
             continue;
         }
         CollectCommandWords(line, inCommandsTable, manifest.commandWords);
         const std::size_t equals = line.find('=');
-        if (equals == std::string::npos)
+        if (inTable || equals == std::string::npos)
         {
             continue;
         }
