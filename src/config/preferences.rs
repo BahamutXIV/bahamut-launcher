@@ -411,6 +411,16 @@ pub enum GameSettingsError {
 }
 
 impl GameSettings {
+    /// The native resolution override can leave a size in `config.sys` that the launcher
+    /// does not offer. Keep the size already saved in that case.
+    pub fn with_offered_resolution(mut self, saved: &Self) -> Self {
+        if !SUPPORTED_RESOLUTIONS.contains(&(self.width, self.height)) {
+            self.width = saved.width;
+            self.height = saved.height;
+        }
+        self
+    }
+
     pub fn validate(&self) -> Result<(), GameSettingsError> {
         if !SUPPORTED_RESOLUTIONS.contains(&(self.width, self.height)) {
             return Err(GameSettingsError::UnsupportedResolution {

@@ -113,7 +113,8 @@ impl LauncherConfig {
                 }
                 match crate::config::retail_game::import_from_path(retail_path) {
                     Ok(settings) => {
-                        config.preferences.game = settings;
+                        config.preferences.game =
+                            settings.with_offered_resolution(&config.preferences.game);
                         true
                     }
                     Err(error) => {

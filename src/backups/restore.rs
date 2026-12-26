@@ -272,7 +272,7 @@ fn reconcile_launcher_config(
             ));
         }
     };
-    config.preferences.game = restored_game;
+    config.preferences.game = restored_game.with_offered_resolution(&config.preferences.game);
     config.save_to(&layout.launcher_config_path)?;
     Ok(())
 }
