@@ -61,6 +61,11 @@ pub enum ConfigDirError {
     #[error("no platform-appropriate per-user directory is available for this user")]
     NotAvailable,
 
+    #[error(
+        "no Documents folder is set for this user; on Linux, run xdg-user-dirs-update or set XDG_DOCUMENTS_DIR in ~/.config/user-dirs.dirs"
+    )]
+    NoDocumentsDir,
+
     #[error("could not create the launcher state directory {}: {source}", path.display())]
     CreateStateRoot {
         path: PathBuf,
@@ -252,7 +257,7 @@ pub fn backups_dir() -> Result<PathBuf, ConfigDirError> {
 pub fn retail_config_sys_path() -> Result<PathBuf, ConfigDirError> {
     let documents = directories::UserDirs::new()
         .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf))
-        .ok_or(ConfigDirError::NotAvailable)?;
+        .ok_or(ConfigDirError::NoDocumentsDir)?;
     Ok(retail_config_sys_path_under(&documents))
 }
 
