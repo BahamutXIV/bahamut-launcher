@@ -63,6 +63,8 @@ constexpr std::string_view kBahamutWikiOrigin            = "https://bahamut.mira
 constexpr std::uint16_t kSetMapOpcode = 0x0005u;
 
 constexpr std::size_t kMaximumCommandWordLength = 32;
+// The chat refuses longer lines.
+constexpr std::size_t kMaximumErrorBytes = 512;
 
 struct ParsedManifest
 {
@@ -644,8 +646,20 @@ void AddonHost::ShutdownActionMovement()
     }
 }
 
+// Takes the Lua error from the top of the stack.
 void AddonHost::Fault(Instance& addon)
 {
+    if (const char* const error = lua_tostring(addon.state, -1); error != nullptr && addon.owner != nullptr)
+    {
+        std::string message = (addon.id + ": " + error).substr(0, kMaximumErrorBytes);
+        std::replace_if(message.begin(), message.end(), [](unsigned char character)
+                        {
+                            return character < 0x20u || character > 0x7Eu;
+                        },
+                        '?');
+        addon.owner->PushPacketNotice(std::move(message));
+    }
+    lua_pop(addon.state, 1);
     RevokeActionMovement(addon);
     addon.faulted  = true;
     addon.drawSink = nullptr;
@@ -1507,7 +1521,6 @@ std::unique_ptr<AddonHost::Instance> AddonHost::LoadOne(
 
     if (luaL_loadbuffer(state, script->data(), script->size(), manifest->entry.c_str()) != 0 || lua_pcall(state, 0, 0, 0) != 0)
     {
-        lua_pop(state, 1);
         Fault(*addon);
         return addon;
     }
@@ -1560,7 +1573,6 @@ bool AddonHost::Invoke(Instance& addon, const char* callback, int argumentCount)
     {
         return true;
     }
-    lua_pop(state, 1);
     Fault(addon);
     return false;
 }
@@ -1590,7 +1602,6 @@ bool AddonHost::InvokeCommand(Instance& addon, std::string_view command, bool& h
     lua_pushlstring(addon.state, command.data(), command.size());
     if (lua_pcall(addon.state, 1, 1, 0) != 0)
     {
-        lua_pop(addon.state, 1);
         Fault(addon);
         return false;
     }
@@ -1652,7 +1663,6 @@ bool AddonHost::InvokeChat(Instance& addon, std::string_view message)
     {
         return true;
     }
-    lua_pop(addon.state, 1);
     Fault(addon);
     return false;
 }
