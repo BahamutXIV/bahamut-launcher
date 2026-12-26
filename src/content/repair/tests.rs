@@ -577,6 +577,7 @@ fn insufficient_cache_or_game_space_blocks_before_creating_repair_state() {
     let quote = RepairQuote {
         full_archive_bytes: 100,
         download_bytes: 100,
+        partial_bytes: 0,
         replacement_bytes: 20,
         available_cache_bytes: Some(110),
         available_game_bytes: Some(110),

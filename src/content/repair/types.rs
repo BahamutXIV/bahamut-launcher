@@ -27,6 +27,8 @@ pub struct RepairQuote {
     pub full_archive_bytes: u64,
     /// Bytes that would need to be downloaded for the current selection.
     pub download_bytes: u64,
+    /// Bytes of that download already on disk from an interrupted attempt.
+    pub partial_bytes: u64,
     /// Additional same-volume staging space for selected replacements.
     pub replacement_bytes: u64,
     pub available_cache_bytes: Option<u64>,
