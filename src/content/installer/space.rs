@@ -51,6 +51,13 @@ pub(super) fn cache_space_requirement(package: &BasePackage, cache: &Path) -> Re
     })
 }
 
+/// Bytes already on disk from an interrupted download of this object.
+pub(crate) fn partial_download_bytes(cache: &Path, object: &ObjectSpec) -> Result<u64, String> {
+    let partial = cache.join(format!("{}-{}.part", object.sha256, object.length));
+    Ok(cache_file_footprint(&partial)?
+        .map_or(0, |file| file.allocated_bytes.min(file.logical_bytes)))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct CacheFileFootprint {
     pub(super) logical_bytes: u64,

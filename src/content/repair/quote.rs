@@ -10,7 +10,7 @@ use super::scan::{hash_regular_file, is_repairable};
 use super::types::{FileState, ManagedFileStatus, RepairQuote, VerificationSummary};
 use crate::atomic_fs::is_link_or_reparse;
 use crate::content::http::ObjectSpec;
-use crate::content::installer::same_volume;
+use crate::content::installer::{partial_download_bytes, same_volume};
 use crate::content::manifest::BasePackage;
 use crate::content::require_space;
 use crate::diagnostics::free_disk_bytes;
@@ -90,6 +90,7 @@ pub(super) fn quote_for_statuses_with_cache(
         }
     }
     let mut download_bytes = 0_u64;
+    let mut partial_bytes = 0_u64;
     let mut cache_problem = None;
     let mut cached_archive_indices = HashSet::new();
     for index in archive_indices {
@@ -102,6 +103,7 @@ pub(super) fn quote_for_statuses_with_cache(
                 valid: false,
                 problem,
             }) => {
+                partial_bytes += partial_download_bytes(cache, object)?;
                 download_bytes = download_bytes
                     .checked_add(object.length)
                     .ok_or_else(|| "Repair download size overflow.".to_string())?;
@@ -123,6 +125,7 @@ pub(super) fn quote_for_statuses_with_cache(
         RepairQuote {
             full_archive_bytes,
             download_bytes,
+            partial_bytes,
             replacement_bytes,
             available_cache_bytes: free_disk_bytes(cache_volume_root),
             available_game_bytes: free_disk_bytes(game),
@@ -137,6 +140,7 @@ pub(super) fn preflight_space(
     cache: &Path,
     game: &Path,
 ) -> Result<(), String> {
+    let remaining_bytes = quote.download_bytes.saturating_sub(quote.partial_bytes);
     if same_volume(cache, game) {
         let available = quote
             .available_cache_bytes
@@ -144,15 +148,14 @@ pub(super) fn preflight_space(
             .map(|(cache, game)| cache.min(game))
             .or(quote.available_cache_bytes)
             .or(quote.available_game_bytes);
-        let required = quote
-            .download_bytes
+        let required = remaining_bytes
             .checked_add(quote.replacement_bytes)
             .ok_or_else(|| "Repair space requirement overflow.".to_string())?;
         require_space(available, required, "download and repair staging volume")?;
     } else {
         require_space(
             quote.available_cache_bytes,
-            quote.download_bytes,
+            remaining_bytes,
             "download cache",
         )?;
         require_space(
