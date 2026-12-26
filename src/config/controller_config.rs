@@ -51,6 +51,8 @@ impl ControllerConfig {
         let mut seen_controller = false;
         let mut seen_keys: HashSet<&str> = HashSet::new();
         let mut pad_setup: Option<&str> = None;
+        // Windows editors can start a UTF-8 file with a byte order mark.
+        let text = text.trim_start_matches('\u{feff}');
         for (offset, raw) in text.lines().enumerate() {
             let line_number = offset + 1;
             let line = raw.trim();
