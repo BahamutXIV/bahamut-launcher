@@ -33,7 +33,7 @@ function draw()
             lines[#lines + 1] = string.format('%s  Watching for next skill', actor)
         else
             local name        = cast.name:gsub('_', ' ')
-            name              = name:gsub('(%a)([%w]*)', function(first, rest)
+            name              = name:gsub('(%a)([%w\']*)', function(first, rest)
                 return string.upper(first) .. string.lower(rest)
             end)
             local status      = cast.completed and 'Done' or string.format('%.1fs', cast.remaining_seconds)
