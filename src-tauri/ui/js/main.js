@@ -79,6 +79,8 @@ function confirmRestore(target) {
   });
 }
 
+let repairEndPending = false;
+
 async function runRepairInstall() {
   if (repairState.starting || repairState.status?.is_running) return;
   const confirmed = await showSettingsConfirmation({
@@ -88,6 +90,7 @@ async function runRepairInstall() {
   if (!confirmed) return;
   settingsDialogOpener = null;
   activateRoute('home');
+  repairEndPending = true;
   const operation = startGameRepair();
   renderHome();
   await operation;
@@ -1338,7 +1341,12 @@ async function boot() {
 setInterval(() => {
   if (home.status) {
     refreshInstallSnapshot();
-    void refreshGameRepairStatus().then(renderLifecycleStrip);
+    void refreshGameRepairStatus().then(() => {
+      renderLifecycleStrip();
+      if (!repairEndPending || repairState.status?.is_running) return;
+      repairEndPending = false;
+      void refreshHomeStatus();
+    });
   }
   if (home.status && home.status.state === 'ready' && home.gameRunning) refreshGameStatus();
 }, 1000);
