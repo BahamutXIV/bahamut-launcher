@@ -598,6 +598,11 @@ LRESULT CALLBACK OverlayWindowProcedure(HWND window, UINT message, WPARAM wParam
     {
         ClearInputReleaseLocks(window);
     }
+    if ((message == WM_KILLFOCUS || message == WM_SETFOCUS) && ImGui::GetCurrentContext() != nullptr)
+    {
+        // ImGui misses the keys that are released while another window has the focus.
+        ImGui_ImplWin32_WndProcHandler(window, message, wParam, lParam);
+    }
     bool consumed = false;
     gNativePluginHost->OnWindowMessage(
         window, message, wParam, lParam, consumed);
