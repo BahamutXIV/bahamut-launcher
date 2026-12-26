@@ -1116,8 +1116,9 @@ bool ParseOptions(int argc, wchar_t** argv, Options& options)
             options.eventPrefix = *eventPrefix;
         else if (const auto timeout = getValue(L"--timeout-ms"))
         {
-            wchar_t*            end    = nullptr;
-            const unsigned long parsed = wcstoul(std::wstring(*timeout).c_str(), &end, 10);
+            wchar_t*            end = nullptr;
+            const std::wstring  text(*timeout);
+            const unsigned long parsed = wcstoul(text.c_str(), &end, 10);
             if (end == nullptr || *end != L'\0' || parsed == 0 || parsed > 60000)
                 return false;
             options.timeoutMs = static_cast<DWORD>(parsed);
