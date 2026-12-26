@@ -73,7 +73,7 @@ function renderLifecycleStrip() {
   const installRunning = install && install.is_running;
   const repair = repairState.status;
   const repairRunning = Boolean(repair?.is_running);
-  const repairTerminal = Boolean(repair?.is_terminal && !repairRunning);
+  const repairTerminal = Boolean(repair?.is_terminal && !repairRunning && !installRunning && state !== 'no-valid-install');
   const installIdle = (state === 'no-valid-install' || state === 'outdated-install') && !installTerminal && !installRunning;
   const installRecovery = Boolean(installTerminal);
   const strip = document.querySelector('#lifecycle-strip');
@@ -208,7 +208,7 @@ function renderLifecycleStrip() {
     const idleHelp = state === 'outdated-install'
       ? 'The selected game folder is not the final 1.23b client. Install the game into a new folder.'
       : 'Install the game. Choose PATH to change the folder.';
-    locationHelp.textContent = home.installStartPending ? 'Checking required space and starting the installation...' : (home.installError || idleHelp);
+    locationHelp.textContent = home.installStartPending ? 'Checking required space and starting the installation...' : (home.installError || repair?.error || idleHelp);
     locationPath.textContent = installHint;
     locationPath.title = installHint;
     pathAction.textContent = 'PATH';
@@ -341,6 +341,7 @@ async function startInstall() {
   localStorage.setItem('bahamut-install-destination', destination);
   home.installStartPending = true;
   home.installError = '';
+  if (repairState.status?.is_terminal) repairState.status = null;
   renderLifecycleStrip();
   try {
     await invoke('install_quote', { destination });
