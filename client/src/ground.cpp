@@ -41,8 +41,14 @@ float* __fastcall HookedBodyPosition(void* body, void*, float* position)
     auto* const controller = *reinterpret_cast<std::uint8_t**>(bytes + kBodyControllerOffset);
     auto&       lastHeight = *reinterpret_cast<float*>(bytes + kBodyLastHeightOffset);
     auto* const asked      = reinterpret_cast<const float*>(controller + kAskedPositionOffset);
-    // The last height is current only for the player, whose body moves with collision.
+    // The last height is current only for bodies that move with collision: the player's and its allies'.
     if (lastHeight != result[1])
+    {
+        return result;
+    }
+    using Getter      = void*(__thiscall*)(void*);
+    void* const actor = VirtualFunction<Getter>(controller, 0x70)(controller);
+    if (actor == nullptr || !IsPlayer(actor))
     {
         return result;
     }
@@ -58,8 +64,6 @@ float* __fastcall HookedBodyPosition(void* body, void*, float* position)
     {
         return result;
     }
-    using Getter      = void*(__thiscall*)(void*);
-    void* const actor = VirtualFunction<Getter>(controller, 0x70)(controller);
     void* const model = VirtualFunction<Getter>(actor, 0x12C)(actor);
     void* const worn  = model != nullptr ? VirtualFunction<Getter>(model, 0x40)(model) : nullptr;
     if (worn != nullptr)
