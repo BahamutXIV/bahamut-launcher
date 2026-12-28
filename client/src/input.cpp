@@ -780,10 +780,12 @@ constexpr std::uintptr_t               kCameraViewRva       = 0x00217A80;
 constexpr std::array<std::uint8_t, 12> kCameraViewSignature = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x64, 0x01, 0x00, 0x00 };
 constexpr std::size_t                  kCameraEyeOffset     = 0x310;
 constexpr std::size_t                  kCameraFocusOffset   = 0x320;
-constexpr std::size_t                  kCameraModeOffset    = 0x434; // 1, 3, 5, and 7 are first person.
+constexpr std::size_t                  kCameraReachOffset   = 0x3F0; // Before collision.
+constexpr std::size_t                  kCameraModeOffset    = 0x434; // 1, 3, 5, and 7 are first person. 2 and 6 are third person with a mouse.
 constexpr std::size_t                  kCameraBlendOffset   = 0x43C;
 constexpr float                        kCameraBlendTime     = 30.0F;
 constexpr float                        kCameraDragEaseMs    = 35.0F;
+constexpr float                        kCameraWallEaseMs    = 60.0F;
 // FUN_00675C30: runs before a frame that redraws the map. It moves the labels but
 // leaves the picture, flagged in bit 0, to a 50 ms timer that calls FUN_006762F0.
 constexpr std::uintptr_t               kMapArrangeRva       = 0x00275C30;
@@ -924,6 +926,56 @@ CameraDirection Normalize(const std::array<float, 3>& value)
     return length > 0.001F ? CameraDirection{ { value[0] / length, value[1] / length, value[2] / length }, length } : CameraDirection{};
 }
 
+// With a gamepad, the client eases the zoom and the camera against walls and the ground. With a
+// mouse, it jumps, and can alternate between two distances on every frame. Easing twice hides both.
+void EaseCameraCollision(void* camera)
+{
+    static void*                previousCamera = nullptr;
+    static bool                 wasBlocked     = false;
+    static std::array<float, 2> previous{}; // Horizontal distance and height from the focus.
+    static std::array<float, 2> middle{};
+    static std::array<float, 2> eased{};
+
+    auto* const                bytes    = static_cast<std::uint8_t*>(camera);
+    auto* const                eye      = reinterpret_cast<float*>(bytes + kCameraEyeOffset);
+    const auto* const          focus    = reinterpret_cast<const float*>(bytes + kCameraFocusOffset);
+    const auto                 mode     = *reinterpret_cast<const std::uint32_t*>(bytes + kCameraModeOffset);
+    const float                distance = *reinterpret_cast<const float*>(bytes + kCameraReachOffset);
+    const std::array<float, 2> next{ std::hypot(eye[0] - focus[0], eye[2] - focus[2]), eye[1] - focus[1] };
+    const float                length  = std::hypot(next[0], next[1]);
+    const bool                 blocked = std::abs(length - distance) > 0.01F;
+    if ((mode == 2 || mode == 6) && camera == previousCamera && next[0] > 0.001F && previous[0] > 0.001F)
+    {
+        const float keep = std::exp(-gInputPollMs.load(std::memory_order_relaxed) / kCameraWallEaseMs);
+        const float zoom = length / std::hypot(previous[0], previous[1]);
+        for (std::size_t axis = 0; axis < next.size(); ++axis)
+        {
+            if (!blocked && !wasBlocked)
+            {
+                // Rotation in the open is not delayed.
+                const float turned = next[axis] - previous[axis] * zoom;
+                middle[axis] += turned;
+                eased[axis] += turned;
+            }
+            middle[axis] = next[axis] + (middle[axis] - next[axis]) * keep;
+            eased[axis]  = middle[axis] + (eased[axis] - middle[axis]) * keep;
+        }
+        // The eye must not cross to the other side of the focus.
+        const float scale = std::max(eased[0], 0.1F) / next[0];
+        eye[0]            = focus[0] + (eye[0] - focus[0]) * scale;
+        eye[1]            = focus[1] + eased[1];
+        eye[2]            = focus[2] + (eye[2] - focus[2]) * scale;
+    }
+    else
+    {
+        middle = next;
+        eased  = next;
+    }
+    previousCamera = camera;
+    wasBlocked     = blocked;
+    previous       = next;
+}
+
 // Eases rotation only, so the camera does not trail the character.
 void EaseCameraDrag(void* camera)
 {
@@ -975,6 +1027,7 @@ void EaseCameraDrag(void* camera)
 
 void __fastcall HookedCameraView(void* camera, void*, float elapsed)
 {
+    EaseCameraCollision(camera);
     EaseCameraDrag(camera);
     gOriginalCameraView(camera, elapsed);
 }
