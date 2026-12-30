@@ -17,6 +17,7 @@ pub(crate) struct GamepadSnapshot {
     axes: [f32; 4],
     buttons: [bool; 17],
     active: bool,
+    #[cfg(target_os = "linux")]
     #[serde(skip)]
     device: Option<PadDeviceId>,
 }
