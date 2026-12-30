@@ -571,12 +571,79 @@ fn invalid_cached_zip_is_quoted_as_a_full_transfer_and_revalidated_before_repair
 }
 
 #[test]
+fn oversized_partial_cannot_fund_another_repair_archive() {
+    let temporary = crate::content::test_support::tempdir().unwrap();
+    let mut fixture = fixture(temporary.path());
+    let first = &fixture.package.archives[0].object;
+    let identity = format!("{}-{}", first.sha256, first.length);
+    let first_length = first.length;
+    fs::remove_file(fixture.cache.join(format!("{identity}.object"))).unwrap();
+    fs::write(fixture.cache.join(format!("{identity}.part")), [0x5a; 8192]).unwrap();
+    fs::remove_file(join_relative(&fixture.game, "data/client.dat")).unwrap();
+
+    let second_length = 4096;
+    let second_file = install_file("data/other.dat", b"other");
+    fixture.package.staging_bytes += second_file.length;
+    fixture.package.final_files.push(second_file.clone());
+    fixture.package.archives.push(BaseArchive {
+        object: ObjectSpec {
+            object_key: "game/test/other.zip".into(),
+            length: second_length,
+            sha256: "a".repeat(64),
+        },
+        files: vec![second_file],
+        layout: ArchiveLayout::Flat,
+        excluded_files: Vec::new(),
+        empty_directories: Vec::new(),
+        apple_metadata_files: 0,
+    });
+
+    let mut quote = verify(&fixture.game, &fixture.cache, &fixture.package)
+        .unwrap()
+        .quote;
+    assert_eq!(quote.download_bytes, first_length + second_length);
+    let required = second_length + quote.replacement_bytes;
+    quote.available_cache_bytes = Some(required - 1);
+    quote.available_game_bytes = Some(required - 1);
+    let error = preflight_space(&quote, &fixture.cache, &fixture.game).unwrap_err();
+    assert!(error.contains("Insufficient free space"), "{error}");
+    assert_eq!(quote.partial_bytes, first_length);
+
+    quote.available_cache_bytes = Some(required);
+    quote.available_game_bytes = Some(required);
+    preflight_space(&quote, &fixture.cache, &fixture.game).unwrap();
+}
+
+#[test]
+fn repair_credits_the_downloaders_lowercase_partial_identity() {
+    let temporary = crate::content::test_support::tempdir().unwrap();
+    let mut fixture = fixture(temporary.path());
+    let object = &mut fixture.package.archives[0].object;
+    object.sha256 = object.sha256.to_ascii_uppercase();
+    object.length = 8192;
+    let path = fixture.cache.join(format!(
+        "{}-{}.part",
+        object.sha256.to_ascii_lowercase(),
+        object.length
+    ));
+    fs::write(path, [0x5a; 4096]).unwrap();
+    fs::remove_file(join_relative(&fixture.game, "data/client.dat")).unwrap();
+
+    let quote = verify(&fixture.game, &fixture.cache, &fixture.package)
+        .unwrap()
+        .quote;
+    assert_eq!(quote.download_bytes, 8192);
+    assert_eq!(quote.partial_bytes, 4096);
+}
+
+#[test]
 fn insufficient_cache_or_game_space_blocks_before_creating_repair_state() {
     let temporary = crate::content::test_support::tempdir().unwrap();
     let fixture = fixture(temporary.path());
     let quote = RepairQuote {
         full_archive_bytes: 100,
         download_bytes: 100,
+        partial_bytes: 0,
         replacement_bytes: 20,
         available_cache_bytes: Some(110),
         available_game_bytes: Some(110),

@@ -51,6 +51,21 @@ pub(super) fn cache_space_requirement(package: &BasePackage, cache: &Path) -> Re
     })
 }
 
+/// Occupied cache bytes that can fund this object's remaining allocation.
+pub(crate) fn partial_download_bytes(cache: &Path, object: &ObjectSpec) -> Result<u64, String> {
+    let partial = cache.join(format!(
+        "{}-{}.part",
+        object.sha256.to_ascii_lowercase(),
+        object.length
+    ));
+    // The downloader truncates an oversized partial before replacing this object.
+    Ok(cache_file_footprint(&partial)?.map_or(0, |file| {
+        file.allocated_bytes
+            .min(file.logical_bytes)
+            .min(object.length)
+    }))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct CacheFileFootprint {
     pub(super) logical_bytes: u64,

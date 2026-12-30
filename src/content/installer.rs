@@ -34,6 +34,7 @@ use receipt::{
     destination_has_receipt, prepare_owned_stage, read_receipt, remove_receipt,
     validate_destination_state, validate_quote_destination_state,
 };
+pub(crate) use space::partial_download_bytes;
 use space::{cache_space_requirement, check_space, inventory_bytes, staging_space_requirement};
 
 const IO_BUFFER_BYTES: usize = 1024 * 1024;
