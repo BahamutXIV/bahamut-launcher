@@ -251,10 +251,15 @@ void InstallKinematic()
     }
 }
 
+bool IsPlayer(const void* actor)
+{
+    auto* const manager = *reinterpret_cast<std::uint8_t* const*>(static_cast<const std::uint8_t*>(actor) + kActorManagerOffset);
+    return manager != nullptr && *reinterpret_cast<void**>(manager + kManagerPlayerOffset) == actor;
+}
+
 void ReadGroundUnderFeet(void* actor)
 {
-    auto* const manager = *reinterpret_cast<std::uint8_t**>(static_cast<std::uint8_t*>(actor) + kActorManagerOffset);
-    if (manager == nullptr || *reinterpret_cast<void**>(manager + kManagerPlayerOffset) != actor)
+    if (!IsPlayer(actor))
     {
         return;
     }
