@@ -103,7 +103,9 @@ pub(super) fn quote_for_statuses_with_cache(
                 valid: false,
                 problem,
             }) => {
-                partial_bytes += partial_download_bytes(cache, object)?;
+                partial_bytes = partial_bytes
+                    .checked_add(partial_download_bytes(cache, object)?)
+                    .ok_or_else(|| "Repair partial download size overflow.".to_string())?;
                 download_bytes = download_bytes
                     .checked_add(object.length)
                     .ok_or_else(|| "Repair download size overflow.".to_string())?;
