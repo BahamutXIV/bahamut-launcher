@@ -98,6 +98,7 @@ pub(crate) fn prepare(
 }
 
 /// Live Wine enumeration bypasses the host/cache VID/PID heuristic.
+#[cfg(target_os = "linux")]
 pub(crate) fn prepare_live(
     user_dir: &Path,
     found: &[PadCandidate],
