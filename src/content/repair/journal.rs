@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::paths::{find_file, parent_paths, sync_parent};
+use super::paths::{discarded_path, find_file, parent_paths, remove_discarded, sync_parent};
 use super::scan::hash_regular_file;
 use super::types::{FileState, ManagedFileStatus};
 use super::{JOURNAL_FILE, JOURNAL_NEXT_FILE, OWNER_FILE, ROLLBACK_DIR, STAGED_DIR};
@@ -310,8 +310,10 @@ pub(super) fn cleanup_owned_transaction(
     journal: Option<&RepairJournal>,
 ) -> Result<(), String> {
     validate_transaction_tree(transaction, package, journal)?;
-    fs::remove_dir_all(transaction)
-        .map_err(|error| format!("Could not remove completed repair recovery data: {error}"))
+    // A half-deleted recovery directory would block launch and could not be recovered.
+    fs::rename(transaction, discarded_path(transaction))
+        .map_err(|error| format!("Could not remove completed repair recovery data: {error}"))?;
+    remove_discarded(transaction)
 }
 
 pub(super) fn create_transaction(

@@ -8,6 +8,8 @@ use crate::atomic_fs::{is_link_or_reparse, sync_directory};
 use crate::content::manifest::{BasePackage, InstallFile};
 
 const TRANSACTION_SUFFIX: &str = ".bahamut-repair";
+/// Suffix of a finished recovery directory that is being deleted.
+const DISCARDED_SUFFIX: &str = ".old";
 
 pub(super) fn open_regular_for_identity(path: &Path) -> Result<File, String> {
     let mut options = OpenOptions::new();
@@ -170,6 +172,22 @@ pub(super) fn transaction_path(game: &Path) -> Result<PathBuf, String> {
     let mut recovery_leaf = leaf.to_os_string();
     recovery_leaf.push(TRANSACTION_SUFFIX);
     Ok(parent.join(recovery_leaf))
+}
+
+pub(super) fn discarded_path(transaction: &Path) -> PathBuf {
+    let mut path = transaction.as_os_str().to_os_string();
+    path.push(DISCARDED_SUFFIX);
+    PathBuf::from(path)
+}
+
+/// Delete what an interrupted cleanup left behind.
+pub(super) fn remove_discarded(transaction: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(discarded_path(transaction)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!(
+            "Could not remove completed repair recovery data: {error}"
+        )),
+        _ => Ok(()),
+    }
 }
 
 pub(super) fn path_exists_safely(path: &Path) -> Result<bool, String> {

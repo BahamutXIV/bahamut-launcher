@@ -25,6 +25,7 @@ pub use types::{FileState, ManagedFileStatus, RepairQuote, RepairResult, Verific
 
 const IO_BUFFER_BYTES: usize = 1024 * 1024;
 const OWNER_FILE: &str = "owner.json";
+const LOCK_FILE: &str = ".bahamut-repair.lock";
 const JOURNAL_FILE: &str = "transaction.json";
 const JOURNAL_NEXT_FILE: &str = "transaction.next";
 const STAGED_DIR: &str = "staged";
@@ -44,10 +45,9 @@ pub fn recovery_pending(destination: &Path) -> bool {
 }
 
 fn acquire_repair_lock(game: &Path) -> Result<crate::atomic_fs::ExclusiveProcessLock, String> {
-    // Keep this sibling file after release: deleting it could split the lock across inodes.
-    let mut lock_path = transaction_path(game)?.into_os_string();
-    lock_path.push(".lock");
-    crate::atomic_fs::try_lock_exclusive(Path::new(&lock_path)).map_err(|error| {
+    // Inside the game directory, because users cannot create files directly in `C:\`.
+    // Keep this file after release: deleting it could split the lock across inodes.
+    crate::atomic_fs::try_lock_exclusive(&game.join(LOCK_FILE)).map_err(|error| {
         if error.kind() == std::io::ErrorKind::WouldBlock {
             "Another launcher is repairing this game directory. Wait for it to finish.".into()
         } else {

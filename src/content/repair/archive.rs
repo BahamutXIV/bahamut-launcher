@@ -8,12 +8,13 @@ use std::path::{Component, Path};
 
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
+use zip::result::ZipError;
 
 use super::IO_BUFFER_BYTES;
 use super::control::RepairShared;
 use super::paths::join_relative;
 use crate::atomic_fs::is_link_or_reparse;
-use crate::content::manifest::{ArchiveLayout, BaseArchive, BasePackage, InstallFile};
+use crate::content::manifest::{ArchiveLayout, BasePackage, InstallFile};
 use crate::digest::sha256_hex;
 use crate::version::{FFXIV_BOOT_VERSION, FFXIV_GAME_VERSION};
 
@@ -106,87 +107,53 @@ pub(super) fn required_archive_indices(
         .collect()
 }
 
+pub(super) fn open_archive(path: &Path) -> Result<ZipArchive<File>, String> {
+    let file = File::open(path)
+        .map_err(|error| format!("Could not open the verified game archive: {error}"))?;
+    ZipArchive::new(file)
+        .map_err(|error| format!("Could not read the verified game archive: {error}"))
+}
+
 pub(super) fn extract_selected_file(
-    archive_path: &Path,
-    archive_spec: &BaseArchive,
+    archive: &mut ZipArchive<File>,
     source: &RepairSource,
     spec: &InstallFile,
     stage: &Path,
     shared: &RepairShared,
 ) -> Result<(), String> {
-    let archive_file = File::open(archive_path)
-        .map_err(|error| format!("Could not open the verified game archive: {error}"))?;
-    let mut archive = ZipArchive::new(archive_file)
-        .map_err(|error| format!("Could not read the verified game archive: {error}"))?;
-    let mut matches = 0;
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|error| format!("Could not inspect a game archive entry: {error}"))?;
-        if entry.is_dir()
-            || !archive_name_matches(archive_spec.layout, entry.name(), &source.member_path)
-        {
-            continue;
-        }
-        matches += 1;
-        if matches > 1 {
-            return Err(format!(
-                "Repair archive contains duplicate member {}.",
-                spec.path
-            ));
-        }
-        validate_entry_mode(entry.unix_mode(), &spec.path)?;
-        if entry.size() != spec.length {
-            return Err(format!(
-                "Repair archive member length differs for {}.",
-                spec.path
-            ));
-        }
-        let output_path = join_relative(stage, &spec.path);
-        create_owned_parents(
-            stage,
-            output_path.parent().expect("managed file has a parent"),
-        )?;
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&output_path)
-            .map_err(|error| format!("Could not stage {}: {error}", spec.path))?;
-        let digest = copy_and_hash(&mut entry, &mut output, &spec.path, spec.length, shared)?;
-        if !digest.eq_ignore_ascii_case(&spec.sha256) {
-            return Err(format!(
-                "Repair archive member failed SHA-256 verification: {}.",
-                spec.path
-            ));
-        }
-        output
-            .sync_all()
-            .map_err(|error| format!("Could not sync staged {}: {error}", spec.path))?;
+    let mut entry = archive
+        .by_name(&source.member_path)
+        .map_err(|error| match error {
+            ZipError::FileNotFound => format!("Repair archive is missing member {}.", spec.path),
+            error => format!("Could not inspect a game archive entry: {error}"),
+        })?;
+    validate_entry_mode(entry.unix_mode(), &spec.path)?;
+    if entry.size() != spec.length {
+        return Err(format!(
+            "Repair archive member length differs for {}.",
+            spec.path
+        ));
     }
-    if matches != 1 {
-        return Err(format!("Repair archive is missing member {}.", spec.path));
+    let output_path = join_relative(stage, &spec.path);
+    create_owned_parents(
+        stage,
+        output_path.parent().expect("managed file has a parent"),
+    )?;
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&output_path)
+        .map_err(|error| format!("Could not stage {}: {error}", spec.path))?;
+    let digest = copy_and_hash(&mut entry, &mut output, &spec.path, spec.length, shared)?;
+    if !digest.eq_ignore_ascii_case(&spec.sha256) {
+        return Err(format!(
+            "Repair archive member failed SHA-256 verification: {}.",
+            spec.path
+        ));
     }
-    Ok(())
-}
-
-pub(super) fn archive_name_matches(
-    layout: ArchiveLayout,
-    raw_name: &str,
-    member_path: &str,
-) -> bool {
-    let candidate = match layout {
-        ArchiveLayout::Flat => raw_name,
-        ArchiveLayout::FinalFantasyXivWrapper => {
-            match raw_name.strip_prefix("FINAL FANTASY XIV/") {
-                Some(relative) => relative,
-                None => return false,
-            }
-        }
-    };
-    candidate
-        == member_path
-            .strip_prefix("FINAL FANTASY XIV/")
-            .unwrap_or(member_path)
+    output
+        .sync_all()
+        .map_err(|error| format!("Could not sync staged {}: {error}", spec.path))
 }
 
 pub(super) fn validate_entry_mode(mode: Option<u32>, name: &str) -> Result<(), String> {

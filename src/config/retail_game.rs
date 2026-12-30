@@ -108,8 +108,9 @@ fn decode_image(
     })
 }
 
+/// The resolution can be one that the launcher does not offer.
 pub fn import_from_path(path: impl AsRef<Path>) -> Result<GameSettings, RetailGameError> {
-    decode(&fs::read(path)?)
+    decode_image(&fs::read(path)?, true)
 }
 
 /// Prepare the retail configuration using an optional launch-only monitor
@@ -149,7 +150,7 @@ pub fn prepare_at_paths_with_native_resolution(
         return Ok(PrepareOutcome::Applied);
     }
 
-    let imported = decode(&original)?;
+    let imported = decode_image(&original, true)?.with_offered_resolution(&config.preferences.game);
     let previous = std::mem::replace(&mut config.preferences.game, imported);
     if let Err(error) = config.save_to(launcher_path) {
         config.preferences.game = previous;

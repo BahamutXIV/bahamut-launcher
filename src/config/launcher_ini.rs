@@ -113,7 +113,8 @@ impl LauncherConfig {
                 }
                 match crate::config::retail_game::import_from_path(retail_path) {
                     Ok(settings) => {
-                        config.preferences.game = settings;
+                        config.preferences.game =
+                            settings.with_offered_resolution(&config.preferences.game);
                         true
                     }
                     Err(error) => {
@@ -496,6 +497,8 @@ fn validate_ini_value(key: &'static str, value: &str) -> Result<(), LauncherConf
 fn parse_ini(text: &str) -> Result<IniSections, LauncherConfigError> {
     let mut sections = IniSections::new();
     let mut current: Option<String> = None;
+    // Windows editors can start a UTF-8 file with a byte order mark.
+    let text = text.trim_start_matches('\u{feff}');
     for (offset, raw) in text.lines().enumerate() {
         let line_number = offset + 1;
         let line = raw.trim();

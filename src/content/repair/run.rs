@@ -1,10 +1,13 @@
 //! The repair sequence: recover, scan, download, stage, publish, verify, commit.
 
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use zip::ZipArchive;
+
 use super::archive::{
-    RepairSource, extract_selected_file, repair_sources, required_archive_indices,
+    RepairSource, extract_selected_file, open_archive, repair_sources, required_archive_indices,
     write_staged_bytes,
 };
 use super::control::{RepairPhase, RepairShared};
@@ -228,10 +231,15 @@ impl<'a> Run<'a> {
         let transaction = create_transaction(transaction, self.package, &self.package_sha256)?;
         let staged_root = transaction.join(STAGED_DIR);
         let extraction = (|| {
+            // Reading the file list of an archive is slow, so do it once per archive.
+            let mut archives = archives
+                .iter()
+                .map(|(index, path)| Ok((*index, open_archive(path)?)))
+                .collect::<Result<HashMap<_, _>, String>>()?;
             for status in &plan.selected_statuses {
                 self.shared.checkpoint()?;
                 self.shared.set_current_file(Some(&status.path));
-                self.stage_file(&staged_root, status, archives)?;
+                self.stage_file(&staged_root, status, &mut archives)?;
                 self.shared.complete_file();
             }
             Ok::<(), String>(())
@@ -247,7 +255,7 @@ impl<'a> Run<'a> {
         &self,
         staged_root: &Path,
         status: &ManagedFileStatus,
-        archives: &HashMap<usize, PathBuf>,
+        archives: &mut HashMap<usize, ZipArchive<File>>,
     ) -> Result<(), String> {
         let file = find_file(self.package, &status.path)?;
         match status.path.to_ascii_lowercase().as_str() {
@@ -264,17 +272,10 @@ impl<'a> Run<'a> {
                     .sources
                     .get(&status.path.to_ascii_lowercase())
                     .ok_or_else(|| format!("No repair archive maps {}.", status.path))?;
-                let archive_path = archives.get(&source.archive_index).ok_or_else(|| {
+                let archive = archives.get_mut(&source.archive_index).ok_or_else(|| {
                     format!("The repair archive for {} was not prepared.", status.path)
                 })?;
-                extract_selected_file(
-                    archive_path,
-                    &self.package.archives[source.archive_index],
-                    source,
-                    file,
-                    staged_root,
-                    self.shared,
-                )?;
+                extract_selected_file(archive, source, file, staged_root, self.shared)?;
             }
         }
         Ok(())

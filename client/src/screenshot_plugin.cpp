@@ -15,6 +15,7 @@ struct ScreenshotPlugin
     bool active                = false;
     bool keyDown               = false;
     bool printScreenRegistered = false;
+    bool capturing             = false;
 };
 
 bool HasTestFault(const wchar_t* name)
@@ -222,10 +223,12 @@ BOOL WINAPI ScreenshotPresentBegin(void* instance, void* device, std::uint32_t* 
     {
         RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
     }
-    const auto& plugin = *static_cast<ScreenshotPlugin*>(instance);
-    *flags             = plugin.enabled && PendingScreenshotHidesOverlays()
-                             ? BahamutNativePluginEventSuppressOverlay
-                             : BahamutNativePluginEventNone;
+    auto& plugin = *static_cast<ScreenshotPlugin*>(instance);
+    // A request that arrives later in this frame waits for the next one.
+    plugin.capturing = plugin.enabled && IsScreenshotPending();
+    *flags           = plugin.capturing && PendingScreenshotHidesOverlays()
+                           ? BahamutNativePluginEventSuppressOverlay
+                           : BahamutNativePluginEventNone;
     return TRUE;
 }
 
@@ -235,7 +238,7 @@ BOOL WINAPI ScreenshotPresentEnd(void* instance, void* device, std::uint32_t* fl
         return FALSE;
     *flags             = BahamutNativePluginEventNone;
     const auto& plugin = *static_cast<ScreenshotPlugin*>(instance);
-    if (plugin.enabled)
+    if (plugin.capturing)
     {
         CapturePendingScreenshot(static_cast<IDirect3DDevice9*>(device));
     }

@@ -129,8 +129,20 @@ pub(super) fn remove_receipt(directory: &Path, identity: &str) -> Result<(), Str
         .map_err(|error| format!("Could not remove the installation receipt: {error}"))
 }
 
+fn remove_discarded_stage(path: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("Could not reset owned staging data: {error}"))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn prepare_owned_stage(stage: &Path, identity: &str) -> Result<PathBuf, String> {
     let stage = resolve_path(stage)?;
+    let mut discarded = stage.path.clone().into_os_string();
+    discarded.push(".old");
+    remove_discarded_stage(Path::new(&discarded))?;
     if stage.exists {
         if !fs::symlink_metadata(&stage.path)
             .map_err(|error| format!("Could not inspect staged installation: {error}"))?
@@ -142,8 +154,10 @@ pub(super) fn prepare_owned_stage(stage: &Path, identity: &str) -> Result<PathBu
             return Err("The existing staging directory belongs to another package.".into());
         }
         validate_tree_has_no_reparse_points(&stage.path)?;
-        fs::remove_dir_all(&stage.path)
+        // A half-deleted staging directory has no receipt and would block every retry.
+        fs::rename(&stage.path, &discarded)
             .map_err(|error| format!("Could not reset owned staging data: {error}"))?;
+        remove_discarded_stage(Path::new(&discarded))?;
     }
     fs::create_dir(&stage.path)
         .map_err(|error| format!("Could not create same-volume staging: {error}"))?;
